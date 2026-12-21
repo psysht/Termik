@@ -1,4 +1,6 @@
-export type Protocol = 'ssh' | 'sftp' | 'ftp' | 'vnc' | 'rdp' | 'serial';
+export type Protocol = 'ssh' | 'sftp' | 'ftp' | 'vnc' | 'rdp' | 'serial' | 'web';
+
+export type SplitLayout = '1' | '2' | '4';
 
 export type CredentialMode = 'local' | 'profile' | 'vaultwarden' | 'ask';
 
@@ -22,6 +24,7 @@ export interface AppSettings {
   keepAliveSec: number;
   lockTimeoutMin: number;
   sidebarWidth: number;
+  minimizeToTray: boolean;
 }
 
 export interface VaultStatus {
@@ -246,6 +249,23 @@ export interface BackupManifest {
   embeddedKeysCount: number;
 }
 
+export interface WebConfig {
+  tunnelId: string;
+}
+
+export interface WebLaunchResult {
+  url: string;
+  username: string;
+  hasPassword: boolean;
+  tunnelStarted: boolean;
+  tunnelName: string;
+}
+
+export interface WebCredentials {
+  username: string;
+  password: string;
+}
+
 export interface BackupFileResult {
   filePath: string;
   manifest: BackupManifest;
@@ -361,6 +381,13 @@ export const PROTOCOL_META: Record<
     short: 'COM',
     defaultPort: 115200,
     badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+    readyInPhase1: true,
+  },
+  web: {
+    label: 'Веб / Админка',
+    short: 'WEB',
+    defaultPort: 443,
+    badgeClass: 'bg-pink-500/15 text-pink-400 border-pink-500/30',
     readyInPhase1: true,
   },
 };

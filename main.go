@@ -32,7 +32,14 @@ func main() {
 		},
 		BackgroundColour: &options.RGBA{R: 15, G: 17, B: 23, A: 255},
 		OnStartup:        application.Startup,
+		OnBeforeClose:    application.BeforeClose,
 		OnShutdown:       application.Shutdown,
+		DragAndDrop: &options.DragAndDrop{
+			EnableFileDrop:     true,
+			DisableWebViewDrop: false,
+			CSSDropProperty:    "--wails-drop-target",
+			CSSDropValue:       "drop",
+		},
 		Bind: []any{
 			application,
 		},

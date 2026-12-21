@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -20,11 +21,12 @@ import (
 	tunnelproto "termik/internal/protocols/tunnel"
 	vncproto "termik/internal/protocols/vnc"
 	"termik/internal/storage"
+	"termik/internal/tray"
 	"termik/internal/vault"
 	"termik/internal/vaultwarden"
 )
 
-const AppVersion = "0.5.0-beta"
+const AppVersion = "0.6.0-beta"
 
 type AppInfo struct {
 	Name       string `json:"name"`
@@ -79,6 +81,8 @@ type App struct {
 	vncMgr    *vncproto.Manager
 	vwClient  *vaultwarden.Client
 	sessLog   *logging.SessionLogger
+	sysTray   *tray.Tray
+	forceQuit atomic.Bool
 }
 
 func New() (*App, error) {
@@ -195,6 +199,39 @@ func (a *App) Startup(ctx context.Context) {
 	if s, err := a.store.GetAppSettings(); err == nil {
 		a.applyWindowTheme(s.Theme)
 	}
+
+	// Native OS Drag & Drop file paths forwarded to active SFTP/FTP pane
+	runtime.OnFileDrop(ctx, func(x, y int, paths []string) {
+		if len(paths) > 0 {
+			runtime.EventsEmit(ctx, "files:dropped", paths)
+		}
+	})
+
+	// Start Windows System Tray
+	a.sysTray = tray.Start("Termik", tray.Callbacks{
+		OnShow: func() {
+			runtime.WindowShow(ctx)
+			runtime.WindowUnminimise(ctx)
+		},
+		OnLock: func() {
+			a.vault.Lock()
+		},
+		OnQuit: func() {
+			a.forceQuit.Store(true)
+			runtime.Quit(ctx)
+		},
+	})
+}
+
+func (a *App) BeforeClose(ctx context.Context) bool {
+	if a.forceQuit.Load() {
+		return false
+	}
+	if s, err := a.store.GetAppSettings(); err == nil && s.MinimizeToTray {
+		runtime.WindowHide(ctx)
+		return true
+	}
+	return false
 }
 
 func (a *App) applyWindowTheme(theme string) {
@@ -214,6 +251,9 @@ func (a *App) applyWindowTheme(theme string) {
 }
 
 func (a *App) Shutdown(ctx context.Context) {
+	if a.sysTray != nil {
+		a.sysTray.Stop()
+	}
 	if a.tunnelMgr != nil {
 		a.tunnelMgr.StopAll()
 	}

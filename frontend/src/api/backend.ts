@@ -22,6 +22,8 @@ import type {
   VaultwardenItemSummary,
   VaultwardenStatus,
   VNCSessionInfo,
+  WebCredentials,
+  WebLaunchResult,
 } from '../types/models';
 
 declare global {
@@ -121,6 +123,12 @@ declare global {
           CreateFullBackupDialog(embedDiskKeys: boolean): Promise<BackupFileResult | null>;
           InspectBackupDialog(): Promise<BackupFileResult | null>;
           RestoreFullBackup(filePath: string): Promise<BackupManifest>;
+          // WEB, Drag&Drop upload, Quit
+          OpenWebConnection(connectionId: string): Promise<WebLaunchResult>;
+          GetWebCredentials(connectionId: string): Promise<WebCredentials>;
+          SFTPUploadPaths(sftpId: string, remoteDir: string, localPaths: string[]): Promise<string[]>;
+          FTPUploadPaths(ftpId: string, remoteDir: string, localPaths: string[]): Promise<string[]>;
+          QuitApp(): Promise<void>;
         };
       };
     };
@@ -258,6 +266,14 @@ export const backend = {
     getApp().CreateFullBackupDialog(embedDiskKeys),
   inspectBackupDialog: () => getApp().InspectBackupDialog(),
   restoreFullBackup: (filePath: string) => getApp().RestoreFullBackup(filePath),
+
+  openWebConnection: (connectionId: string) => getApp().OpenWebConnection(connectionId),
+  getWebCredentials: (connectionId: string) => getApp().GetWebCredentials(connectionId),
+  sftpUploadPaths: (sftpId: string, remoteDir: string, localPaths: string[]) =>
+    getApp().SFTPUploadPaths(sftpId, remoteDir, localPaths),
+  ftpUploadPaths: (ftpId: string, remoteDir: string, localPaths: string[]) =>
+    getApp().FTPUploadPaths(ftpId, remoteDir, localPaths),
+  quitApp: () => getApp().QuitApp(),
 
   onEvent<T>(eventName: string, handler: (payload: T) => void): () => void {
     if (!window.runtime?.EventsOn) {

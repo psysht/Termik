@@ -2,13 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   CircleDot,
+  Columns2,
   CopyPlus,
   FolderKanban,
+  LayoutGrid,
   MessageSquareText,
   PanelLeft,
   Pencil,
   Pin,
   PinOff,
+  Radio,
   RefreshCw,
   Square,
   X,
@@ -28,10 +31,15 @@ export const TabBar: React.FC = () => {
   const {
     tabs,
     activeTabId,
+    splitLayout,
+    multiExecEnabled,
+    multiExecTabIds,
     sidebarCollapsed,
     notesOpen,
     setSidebarCollapsed,
     setActiveTab,
+    setSplitLayout,
+    toggleMultiExec,
     closeTab,
     disconnectTab,
     reconnectTab,
@@ -193,8 +201,66 @@ export const TabBar: React.FC = () => {
         </button>
       </div>
 
-      {/* Right toolbar: active session tools + tabs manager dropdown */}
+      {/* Right toolbar: Split + Multi-Exec + active session tools + tabs dropdown */}
       <div className="flex items-center gap-1 pl-2 shrink-0">
+        {tabs.length >= 2 && !tunnelsViewOpen && (
+          <>
+            <div
+              className="flex items-center bg-slate-200/80 dark:bg-surface-850 rounded-lg p-0.5 border border-slate-300/60 dark:border-slate-800 mr-1"
+              title="Режим отображения вкладок (1 / 2 рядом / сетка 2×2)"
+            >
+              <button
+                onClick={() => setSplitLayout('1')}
+                className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                  splitLayout === '1'
+                    ? 'bg-white dark:bg-surface-800 text-blue-400 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-300'
+                }`}
+                title="Одна вкладка"
+              >
+                1
+              </button>
+              <button
+                onClick={() => setSplitLayout('2')}
+                className={`p-1 rounded transition-colors ${
+                  splitLayout === '2'
+                    ? 'bg-white dark:bg-surface-800 text-blue-400 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-300'
+                }`}
+                title="Сплит: 2 панели рядом"
+              >
+                <Columns2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setSplitLayout('4')}
+                className={`p-1 rounded transition-colors ${
+                  splitLayout === '4'
+                    ? 'bg-white dark:bg-surface-800 text-blue-400 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-300'
+                }`}
+                title="Сетка: до 4 панелей (2×2)"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <button
+              onClick={toggleMultiExec}
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium transition-colors mr-1 ${
+                multiExecEnabled
+                  ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+                  : 'text-slate-500 hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800'
+              }`}
+              title="Multi-Exec: отправка команд одновременно во все выбранные терминалы"
+            >
+              <Radio className={`w-3.5 h-3.5 ${multiExecEnabled ? 'animate-pulse' : ''}`} />
+              <span className="hidden lg:inline">
+                Multi-Exec{multiExecEnabled ? ` (${multiExecTabIds.length})` : ''}
+              </span>
+            </button>
+          </>
+        )}
+
         {activeTab && (
           <>
             {activeTab.protocol === 'ssh' && activeTab.status === 'connected' && (

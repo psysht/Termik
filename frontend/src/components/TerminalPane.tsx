@@ -91,10 +91,27 @@ function base64ToUint8Array(b64: string): Uint8Array {
 interface Props {
   tab: SessionTab;
   isActive: boolean;
+  splitMode?: boolean;
+  isFocused?: boolean;
+  onFocusPane?: () => void;
 }
 
-export const TerminalPane: React.FC<Props> = ({ tab, isActive }) => {
-  const { settings, resolvedTheme, reconnectTab } = useTermikStore();
+export const TerminalPane: React.FC<Props> = ({
+  tab,
+  isActive,
+  splitMode = false,
+  isFocused = true,
+  onFocusPane,
+}) => {
+  const {
+    settings,
+    resolvedTheme,
+    reconnectTab,
+    closeTab,
+    multiExecEnabled,
+    multiExecTabIds,
+    toggleMultiExecTab,
+  } = useTermikStore();
 
   const effectiveTermTheme =
     settings.terminalTheme === 'auto'
@@ -117,11 +134,7 @@ export const TerminalPane: React.FC<Props> = ({ tab, isActive }) => {
 
   const sendInput = (text: string) => {
     if (!sessionIdRef.current) return;
-    if (protocolRef.current === 'serial') {
-      void backend.writeSerial(sessionIdRef.current, text);
-    } else {
-      void backend.writeSSH(sessionIdRef.current, text);
-    }
+    void useTermikStore.getState().broadcastTerminalInput(tab.id, text);
   };
 
   // Initialize xterm instance once per tab
@@ -262,7 +275,7 @@ export const TerminalPane: React.FC<Props> = ({ tab, isActive }) => {
     }
   }, [settings.terminalFontFamily, settings.terminalFontSize, settings.terminalTheme, resolvedTheme]);
 
-  // Refit & focus when tab becomes active or sessionId connects or SFTP split toggles
+  // Refit & focus when tab becomes active or sessionId connects or SFTP/split toggles
   useEffect(() => {
     if (!isActive) return;
     const id = window.setTimeout(() => {
@@ -270,7 +283,7 @@ export const TerminalPane: React.FC<Props> = ({ tab, isActive }) => {
         fitRef.current?.fit();
         const term = termRef.current;
         if (term) {
-          term.focus();
+          if (isFocused) term.focus();
           if (sessionIdRef.current && protocolRef.current === 'ssh') {
             void backend.resizeSSH(sessionIdRef.current, term.cols, term.rows);
           }
@@ -280,10 +293,77 @@ export const TerminalPane: React.FC<Props> = ({ tab, isActive }) => {
       }
     }, 30);
     return () => window.clearTimeout(id);
-  }, [isActive, tab.sessionId, tab.sftpOpen]);
+  }, [isActive, isFocused, splitMode, tab.sessionId, tab.sftpOpen]);
+
+  const inMultiExec = multiExecEnabled && multiExecTabIds.includes(tab.id);
 
   return (
-    <div className={`relative h-full w-full flex flex-col ${isActive ? 'flex' : 'hidden'}`}>
+    <div
+      onMouseDown={() => onFocusPane?.()}
+      className={`relative h-full w-full flex flex-col min-w-0 min-h-0 ${
+        isActive ? 'flex' : 'hidden'
+      } ${
+        splitMode
+          ? isFocused
+            ? 'ring-1 ring-inset ring-blue-500/80'
+            : 'ring-1 ring-inset ring-slate-200 dark:ring-slate-800'
+          : ''
+      }`}
+    >
+      {/* Compact pane header in Split mode */}
+      {splitMode && (
+        <div
+          className={`h-7 shrink-0 px-2.5 flex items-center justify-between gap-2 text-[11px] border-b select-none ${
+            isFocused
+              ? 'bg-blue-600/15 border-blue-500/30 text-slate-900 dark:text-slate-100'
+              : 'bg-slate-100 dark:bg-surface-850 border-slate-200 dark:border-slate-800 text-slate-500'
+          }`}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                tab.status === 'connected'
+                  ? 'bg-emerald-400'
+                  : tab.status === 'connecting'
+                  ? 'bg-amber-400 animate-pulse'
+                  : 'bg-red-500'
+              }`}
+            />
+            <span className="font-medium truncate">{tab.title}</span>
+            <span className="font-mono text-[10px] opacity-60 truncate">
+              ({tab.host})
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            {multiExecEnabled && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleMultiExecTab(tab.id);
+                }}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                  inMultiExec
+                    ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+                    : 'bg-slate-700/40 text-slate-400'
+                }`}
+                title="Включить/исключить из Multi-Exec"
+              >
+                {inMultiExec ? 'Multi ✓' : 'Multi'}
+              </button>
+            )}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                void closeTab(tab.id);
+              }}
+              className="p-0.5 rounded hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-400"
+              title="Закрыть вкладку"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      )}
       {/* Search bar inside terminal */}
       {findOpen && (
         <div className="absolute right-4 top-3 z-20 flex items-center gap-1.5 rounded-xl bg-surface-850 border border-slate-700 shadow-xl px-2.5 py-1.5">
@@ -341,7 +421,11 @@ export const TerminalPane: React.FC<Props> = ({ tab, isActive }) => {
 
       <div className="flex-1 flex min-h-0 w-full overflow-hidden">
         {tab.protocol === 'ssh' && tab.sftpOpen && tab.sftpSessionId && (
-          <FileManagerPane sftpSessionId={tab.sftpSessionId} compact />
+          <FileManagerPane
+            sftpSessionId={tab.sftpSessionId}
+            compact
+            isActive={isActive && isFocused}
+          />
         )}
         <div
           ref={containerRef}

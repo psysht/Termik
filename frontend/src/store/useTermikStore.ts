@@ -11,6 +11,7 @@ import type {
   KnownHost,
   SessionTab,
   Snippet,
+  SplitLayout,
   TransferProgress,
   Tunnel,
   TunnelRuntimeState,
@@ -44,6 +45,9 @@ interface TermikState {
 
   tabs: SessionTab[];
   activeTabId: string | null;
+  splitLayout: SplitLayout;
+  multiExecEnabled: boolean;
+  multiExecTabIds: string[];
   tunnelsViewOpen: boolean;
 
   sidebarCollapsed: boolean;
@@ -109,6 +113,10 @@ interface TermikState {
   toggleTabSFTP: (tabId: string) => Promise<void>;
   toggleTabLogging: (tabId: string) => Promise<void>;
   sendToActiveTerminal: (text: string) => Promise<void>;
+  broadcastTerminalInput: (sourceTabId: string, data: string) => Promise<void>;
+  setSplitLayout: (layout: SplitLayout) => void;
+  toggleMultiExec: () => void;
+  toggleMultiExecTab: (tabId: string) => void;
   reconnectTab: (tabId: string) => Promise<void>;
   disconnectTab: (tabId: string) => Promise<void>;
   closeTab: (tabId: string, force?: boolean) => Promise<void>;
@@ -137,6 +145,7 @@ const defaultSettings: AppSettings = {
   keepAliveSec: 30,
   lockTimeoutMin: 15,
   sidebarWidth: 292,
+  minimizeToTray: true,
 };
 
 function computeResolvedTheme(theme: AppSettings['theme']): 'dark' | 'light' {
@@ -182,6 +191,9 @@ export const useTermikStore = create<TermikState>((set, get) => ({
 
   tabs: [],
   activeTabId: null,
+  splitLayout: '1',
+  multiExecEnabled: false,
+  multiExecTabIds: [],
   tunnelsViewOpen: false,
 
   sidebarCollapsed: false,
@@ -374,6 +386,21 @@ export const useTermikStore = create<TermikState>((set, get) => ({
   openSavedConnection: async (conn, overridePassword) => {
     if (conn.protocol !== 'serial' && conn.credentialMode === 'ask' && !overridePassword) {
       set({ passwordPromptConnection: conn });
+      return;
+    }
+
+    // WEB connections auto-start linked SSH tunnel (if any) and open in system browser
+    if (conn.protocol === 'web') {
+      try {
+        const res = await backend.openWebConnection(conn.id);
+        const msg = res.tunnelStarted
+          ? `Туннель «${res.tunnelName}» запущен • открыт ${res.url}`
+          : `Открыт ${res.url}`;
+        get().pushToast(msg, 'success');
+        void get().refreshData();
+      } catch (err) {
+        get().pushToast(`Ошибка открытия веб-ресурса: ${err}`, 'error');
+      }
       return;
     }
 
@@ -578,8 +605,81 @@ export const useTermikStore = create<TermikState>((set, get) => ({
     }
   },
 
+  setSplitLayout: (layout) => set({ splitLayout: layout, tunnelsViewOpen: false }),
+
+  toggleMultiExec: () => {
+    const { multiExecEnabled, tabs } = get();
+    if (multiExecEnabled) {
+      set({ multiExecEnabled: false });
+      return;
+    }
+    const eligible = tabs
+      .filter((t) => (t.protocol === 'ssh' || t.protocol === 'serial') && t.status === 'connected')
+      .map((t) => t.id);
+    if (eligible.length < 2) {
+      get().pushToast('Для Multi-Exec откройте минимум 2 активные SSH или Serial вкладки', 'info');
+      return;
+    }
+    set({ multiExecEnabled: true, multiExecTabIds: eligible });
+    get().pushToast(`Multi-Exec включён (${eligible.length} терминалов)`, 'success');
+  },
+
+  toggleMultiExecTab: (tabId) => {
+    set((s) => {
+      const exists = s.multiExecTabIds.includes(tabId);
+      const next = exists
+        ? s.multiExecTabIds.filter((id) => id !== tabId)
+        : [...s.multiExecTabIds, tabId];
+      return { multiExecTabIds: next };
+    });
+  },
+
+  broadcastTerminalInput: async (sourceTabId, data) => {
+    const { tabs, multiExecEnabled, multiExecTabIds } = get();
+    const shouldBroadcast = multiExecEnabled && multiExecTabIds.includes(sourceTabId);
+    const targetTabs = shouldBroadcast
+      ? tabs.filter(
+          (t) =>
+            multiExecTabIds.includes(t.id) &&
+            t.sessionId &&
+            t.status === 'connected' &&
+            (t.protocol === 'ssh' || t.protocol === 'serial')
+        )
+      : tabs.filter((t) => t.id === sourceTabId && t.sessionId);
+
+    await Promise.all(
+      targetTabs.map((t) =>
+        t.protocol === 'serial'
+          ? backend.writeSerial(t.sessionId, data).catch(() => {})
+          : backend.writeSSH(t.sessionId, data).catch(() => {})
+      )
+    );
+  },
+
   sendToActiveTerminal: async (text) => {
-    const { tabs, activeTabId } = get();
+    const { tabs, activeTabId, multiExecEnabled, multiExecTabIds } = get();
+    if (multiExecEnabled && multiExecTabIds.length > 0) {
+      const targetTabs = tabs.filter(
+        (t) =>
+          multiExecTabIds.includes(t.id) &&
+          t.sessionId &&
+          t.status === 'connected' &&
+          (t.protocol === 'ssh' || t.protocol === 'serial')
+      );
+      if (targetTabs.length === 0) {
+        get().pushToast('Нет активных терминалов в Multi-Exec', 'info');
+        return;
+      }
+      await Promise.all(
+        targetTabs.map((t) =>
+          t.protocol === 'serial'
+            ? backend.writeSerial(t.sessionId, text).catch(() => {})
+            : backend.writeSSH(t.sessionId, text).catch(() => {})
+        )
+      );
+      return;
+    }
+
     const tab = tabs.find((t) => t.id === activeTabId);
     if (!tab || !tab.sessionId || tab.status !== 'connected') {
       get().pushToast('Нет активной терминальной сессии', 'info');
@@ -716,11 +816,17 @@ export const useTermikStore = create<TermikState>((set, get) => ({
     set((s) => {
       const idx = s.tabs.findIndex((t) => t.id === tabId);
       const nextTabs = s.tabs.filter((t) => t.id !== tabId);
+      const nextMultiIds = s.multiExecTabIds.filter((id) => id !== tabId);
       let nextActive = s.activeTabId;
       if (s.activeTabId === tabId) {
         nextActive = nextTabs[idx]?.id ?? nextTabs[idx - 1]?.id ?? null;
       }
-      return { tabs: nextTabs, activeTabId: nextActive };
+      return {
+        tabs: nextTabs,
+        activeTabId: nextActive,
+        multiExecTabIds: nextMultiIds,
+        multiExecEnabled: nextMultiIds.length >= 2 ? s.multiExecEnabled : false,
+      };
     });
   },
 

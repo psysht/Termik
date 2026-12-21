@@ -56,6 +56,7 @@ export const FileManagerPane: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('');
+  const [dragOver, setDragOver] = useState(false);
 
   // Built-in text editor state
   const [editorPath, setEditorPath] = useState<string | null>(null);
@@ -89,6 +90,28 @@ export const FileManagerPane: React.FC<Props> = ({
       void loadDir('.');
     }
   }, [sftpSessionId, loadDir]);
+
+  // Listen for native Windows Explorer Drag & Drop file paths from Wails OnFileDrop
+  useEffect(() => {
+    if (!isActive || !sftpSessionId) return;
+    const offDrop = backend.onEvent<string[]>('files:dropped', async (paths) => {
+      setDragOver(false);
+      if (!paths || paths.length === 0) return;
+      try {
+        const uploaded =
+          protocol === 'ftp'
+            ? await backend.ftpUploadPaths(sftpSessionId, currentPath, paths)
+            : await backend.sftpUploadPaths(sftpSessionId, currentPath, paths);
+        if (uploaded && uploaded.length > 0) {
+          pushToast(`Загружено (Drag & Drop): ${uploaded.length} файл(ов)`, 'success');
+          await loadDir(currentPath);
+        }
+      } catch (err) {
+        pushToast(`Ошибка загрузки перетаскиванием: ${err}`, 'error');
+      }
+    });
+    return () => offDrop();
+  }, [isActive, sftpSessionId, protocol, currentPath, loadDir, pushToast]);
 
   const handleUpload = async () => {
     try {
@@ -231,10 +254,39 @@ export const FileManagerPane: React.FC<Props> = ({
 
   return (
     <div
-      className={`h-full flex flex-col bg-slate-50 dark:bg-surface-850 text-xs select-none ${
+      style={{ '--wails-drop-target': 'drop' } as React.CSSProperties}
+      onDragEnter={(e) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setDragOver(false);
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOver(false);
+      }}
+      className={`relative h-full flex flex-col bg-slate-50 dark:bg-surface-850 text-xs select-none ${
         compact ? 'w-80 shrink-0 border-r border-slate-200 dark:border-slate-800' : 'w-full'
       } ${isActive ? 'flex' : 'hidden'}`}
     >
+      {dragOver && (
+        <div className="pointer-events-none absolute inset-2 z-30 rounded-xl border-2 border-dashed border-blue-500 bg-blue-600/15 backdrop-blur-[1px] flex flex-col items-center justify-center text-center p-4">
+          <Upload className="w-7 h-7 text-blue-400 mb-2" />
+          <div className="text-xs font-semibold text-blue-300">
+            Отпустите файлы для загрузки
+          </div>
+          <div className="text-[11px] font-mono text-blue-400/80 mt-0.5 truncate max-w-full">
+            {currentPath}
+          </div>
+        </div>
+      )}
       {/* Toolbar */}
       <div className="p-2 border-b border-slate-200 dark:border-slate-800 space-y-1.5">
         <div className="flex items-center gap-1">

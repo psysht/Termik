@@ -3,9 +3,11 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  ExternalLink,
   Folder as FolderIcon,
   FolderOpen,
   FolderPlus,
+  KeyRound,
   Lock,
   MessageSquareText,
   Monitor,
@@ -21,6 +23,7 @@ import {
   Sun,
   Terminal,
   Trash2,
+  User,
   Zap,
 } from 'lucide-react';
 import { backend } from '../api/backend';
@@ -36,6 +39,7 @@ const PROTOCOL_FILTERS: Array<{ id: 'all' | Protocol; label: string }> = [
   { id: 'vnc', label: 'VNC' },
   { id: 'rdp', label: 'RDP' },
   { id: 'serial', label: 'COM' },
+  { id: 'web', label: 'WEB' },
 ];
 
 export const Sidebar: React.FC = () => {
@@ -236,6 +240,59 @@ export const Sidebar: React.FC = () => {
                 title="Открыть ещё одну вкладку"
               >
                 <Plus className="w-3.5 h-3.5" />
+              </button>
+            </>
+          ) : conn.protocol === 'web' ? (
+            <>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void openSavedConnection(conn);
+                }}
+                className="p-1 rounded hover:bg-pink-500/20 text-slate-400 hover:text-pink-400"
+                title="Открыть в браузере"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  try {
+                    const creds = await backend.getWebCredentials(conn.id);
+                    if (!creds.username) {
+                      pushToast('Логин не задан', 'info');
+                      return;
+                    }
+                    await navigator.clipboard.writeText(creds.username);
+                    pushToast('Логин скопирован в буфер обмена', 'success');
+                  } catch (err) {
+                    pushToast(String(err), 'error');
+                  }
+                }}
+                className="p-1 rounded hover:bg-slate-300/60 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-200"
+                title="Копировать логин"
+              >
+                <User className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  try {
+                    const creds = await backend.getWebCredentials(conn.id);
+                    if (!creds.password) {
+                      pushToast('Пароль не задан', 'info');
+                      return;
+                    }
+                    await navigator.clipboard.writeText(creds.password);
+                    pushToast('Пароль скопирован в буфер обмена', 'success');
+                  } catch (err) {
+                    pushToast(String(err), 'error');
+                  }
+                }}
+                className="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-400"
+                title="Копировать пароль"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
               </button>
             </>
           ) : (
@@ -485,8 +542,8 @@ export const Sidebar: React.FC = () => {
           </button>
         </div>
 
-        {/* Protocol filter grid (4x2, zero horizontal scroll, zero shift) */}
-        <div className="grid grid-cols-4 gap-1">
+        {/* Protocol filter grid (3x3, zero horizontal scroll, zero shift) */}
+        <div className="grid grid-cols-3 gap-1">
           {PROTOCOL_FILTERS.map((p) => (
             <button
               key={p.id}

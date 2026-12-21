@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Plus, Search, Terminal, Zap } from 'lucide-react';
+import React, { useEffect, useMemo } from 'react';
+import { Plus, Radio, Search, Terminal, X, Zap } from 'lucide-react';
 import { backend } from './api/backend';
 import { CommandPalette } from './components/CommandPalette';
 import { ConnectionModal } from './components/ConnectionModal';
@@ -34,6 +34,9 @@ export const App: React.FC = () => {
     vaultStatus,
     tabs,
     activeTabId,
+    splitLayout,
+    multiExecEnabled,
+    multiExecTabIds,
     tunnelsViewOpen,
     toasts,
     bootstrap,
@@ -48,6 +51,9 @@ export const App: React.FC = () => {
     openConnectionModal,
     setSidebarCollapsed,
     setQuickConnectOpen,
+    setActiveTab,
+    toggleMultiExec,
+    toggleMultiExecTab,
     closeTab,
     switchTabByOffset,
     switchTabByIndex,
@@ -135,6 +141,32 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [setSearchOpen, openConnectionModal, setSidebarCollapsed, closeTab, switchTabByOffset, switchTabByIndex]);
 
+  // Compute which tabs are visible in Split mode (1 / 2 / 4) while keeping all tabs mounted
+  const visibleTabIds = useMemo(() => {
+    if (tabs.length === 0) return new Set<string>();
+    const maxVisible = splitLayout === '4' ? 4 : splitLayout === '2' ? 2 : 1;
+    if (maxVisible === 1 || tabs.length === 1) {
+      return new Set<string>(activeTabId ? [activeTabId] : [tabs[0].id]);
+    }
+    const activeIdx = Math.max(
+      0,
+      tabs.findIndex((t) => t.id === activeTabId)
+    );
+    const chosen: string[] = [tabs[activeIdx].id];
+    for (let i = 0; i < tabs.length && chosen.length < maxVisible; i++) {
+      if (i !== activeIdx) {
+        chosen.push(tabs[i].id);
+      }
+    }
+    return new Set<string>(chosen);
+  }, [tabs, activeTabId, splitLayout]);
+
+  const effectiveSplit = splitLayout !== '1' && visibleTabIds.size > 1 && !tunnelsViewOpen;
+
+  const connectedTermTabs = tabs.filter(
+    (t) => (t.protocol === 'ssh' || t.protocol === 'serial') && t.status === 'connected'
+  );
+
   if (!initialized) {
     return (
       <div className="h-full w-full flex items-center justify-center bg-surface-950 text-slate-400 text-sm">
@@ -155,8 +187,52 @@ export const App: React.FC = () => {
         <div className="flex-1 flex flex-col min-w-0">
           <TabBar />
 
+          {/* Multi-Exec broadcast bar */}
+          {multiExecEnabled && !tunnelsViewOpen && (
+            <div className="px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between gap-2 text-xs select-none">
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <span className="flex items-center gap-1.5 font-semibold text-amber-400 shrink-0">
+                  <Radio className="w-3.5 h-3.5 animate-pulse" />
+                  <span>Multi-Exec:</span>
+                </span>
+                {connectedTermTabs.map((t) => {
+                  const selected = multiExecTabIds.includes(t.id);
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => toggleMultiExecTab(t.id)}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors ${
+                        selected
+                          ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                          : 'bg-slate-800/40 border-slate-700 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {selected ? '✓ ' : ''}
+                      {t.title}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                onClick={toggleMultiExec}
+                className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[11px] font-medium shrink-0"
+              >
+                <X className="w-3 h-3" />
+                <span>Выключить</span>
+              </button>
+            </div>
+          )}
+
           <div className="flex-1 flex min-h-0 relative">
-            <main className="flex-1 relative min-w-0 bg-slate-50 dark:bg-surface-900">
+            <main
+              className={`flex-1 relative min-w-0 bg-slate-50 dark:bg-surface-900 ${
+                effectiveSplit
+                  ? visibleTabIds.size <= 2
+                    ? 'grid grid-cols-2 gap-px bg-slate-200 dark:bg-slate-800'
+                    : 'grid grid-cols-2 grid-rows-2 gap-px bg-slate-200 dark:bg-slate-800'
+                  : ''
+              }`}
+            >
               {tunnelsViewOpen ? (
                 <TunnelsView />
               ) : tabs.length === 0 ? (
@@ -196,10 +272,15 @@ export const App: React.FC = () => {
                 </div>
               ) : (
                 tabs.map((tab) => {
-                  const active = tab.id === activeTabId && !tunnelsViewOpen;
+                  const visible = !tunnelsViewOpen && visibleTabIds.has(tab.id);
+                  const focused = tab.id === activeTabId;
                   if (tab.protocol === 'sftp' || tab.protocol === 'ftp') {
                     return (
-                      <div key={tab.id} className={`h-full w-full ${active ? 'flex flex-col' : 'hidden'}`}>
+                      <div
+                        key={tab.id}
+                        onMouseDown={() => setActiveTab(tab.id)}
+                        className={`h-full w-full min-w-0 min-h-0 ${visible ? 'flex flex-col' : 'hidden'}`}
+                      >
                         {tab.status !== 'connected' ? (
                           <div className="h-full w-full flex items-center justify-center text-xs text-slate-400">
                             {tab.statusMessage || 'Подключение...'}
@@ -208,16 +289,25 @@ export const App: React.FC = () => {
                           <FileManagerPane
                             sftpSessionId={tab.sessionId}
                             protocol={tab.protocol}
-                            isActive={active}
+                            isActive={visible && focused}
                           />
                         )}
                       </div>
                     );
                   }
                   if (tab.protocol === 'vnc') {
-                    return <VNCPane key={tab.id} tab={tab} isActive={active} />;
+                    return <VNCPane key={tab.id} tab={tab} isActive={visible} />;
                   }
-                  return <TerminalPane key={tab.id} tab={tab} isActive={active} />;
+                  return (
+                    <TerminalPane
+                      key={tab.id}
+                      tab={tab}
+                      isActive={visible}
+                      splitMode={effectiveSplit}
+                      isFocused={focused}
+                      onFocusPane={() => setActiveTab(tab.id)}
+                    />
+                  );
                 })
               )}
             </main>

@@ -409,6 +409,14 @@ export const SettingsModal: React.FC = () => {
                     />
                     <span>Вставлять из буфера обмена по правому клику</span>
                   </label>
+                  <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={draft.minimizeToTray}
+                      onChange={(e) => setDraft({ ...draft, minimizeToTray: e.target.checked })}
+                    />
+                    <span>Сворачивать в системный трей при закрытии окна (туннели продолжают работать в фоне)</span>
+                  </label>
                 </div>
 
                 <div className="pt-2">

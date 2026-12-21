@@ -11,6 +11,7 @@ const (
 	ProtocolVNC    Protocol = "vnc"
 	ProtocolRDP    Protocol = "rdp"
 	ProtocolSerial Protocol = "serial"
+	ProtocolWeb    Protocol = "web"
 )
 
 type CredentialMode string
@@ -163,6 +164,7 @@ type AppSettings struct {
 	KeepAliveSec       int    `json:"keepAliveSec"`
 	LockTimeoutMin     int    `json:"lockTimeoutMin"`
 	SidebarWidth       int    `json:"sidebarWidth"`
+	MinimizeToTray     bool   `json:"minimizeToTray"`
 }
 
 func DefaultAppSettings() AppSettings {
@@ -176,5 +178,6 @@ func DefaultAppSettings() AppSettings {
 		KeepAliveSec:       30,
 		LockTimeoutMin:     15,
 		SidebarWidth:       292,
+		MinimizeToTray:     true,
 	}
 }

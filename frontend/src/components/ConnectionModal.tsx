@@ -23,6 +23,7 @@ export const ConnectionModal: React.FC = () => {
     defaultFolderId,
     folders,
     connections,
+    tunnels,
     profiles,
     vwStatus,
     vwItems,
@@ -92,6 +93,9 @@ export const ConnectionModal: React.FC = () => {
     gatewayHost: '',
   });
 
+  // WEB settings
+  const [webTunnelId, setWebTunnelId] = useState('');
+
   const scanSerialPorts = async () => {
     setScanningPorts(true);
     try {
@@ -158,6 +162,7 @@ export const ConnectionModal: React.FC = () => {
           enableNla: parsed.enableNla ?? true,
           gatewayHost: parsed.gatewayHost || '',
         });
+        setWebTunnelId(parsed.tunnelId || '');
       } catch {
         // use defaults
       }
@@ -187,6 +192,7 @@ export const ConnectionModal: React.FC = () => {
       setPassphrase('');
       setSecretLoaded(true);
       setSecretDirty(true);
+      setWebTunnelId('');
     }
   }, [connectionModalOpen, editingConnection, defaultFolderId]);
 
@@ -262,6 +268,8 @@ export const ConnectionModal: React.FC = () => {
         ? JSON.stringify(ftpCfg)
         : protocol === 'rdp'
         ? JSON.stringify(rdpCfg)
+        : protocol === 'web'
+        ? JSON.stringify({ tunnelId: webTunnelId })
         : editingConnection?.configJson || '{}';
 
     const conn: Connection = {
@@ -334,7 +342,7 @@ export const ConnectionModal: React.FC = () => {
             <label className="block font-medium text-slate-500 dark:text-slate-400 mb-1.5">
               Протокол
             </label>
-            <div className="grid grid-cols-6 gap-1.5">
+            <div className="grid grid-cols-7 gap-1.5">
               {(Object.keys(PROTOCOL_META) as Protocol[]).map((p) => {
                 const m = PROTOCOL_META[p];
                 const active = protocol === p;
@@ -393,8 +401,58 @@ export const ConnectionModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Host / Port / Username OR Serial COM settings */}
-          {protocol === 'serial' ? (
+          {/* Host / Port / Username OR Serial COM settings OR WEB settings */}
+          {protocol === 'web' ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-12 gap-3">
+                <div className="col-span-8">
+                  <label className="block font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    URL веб-страницы / админки *
+                  </label>
+                  <input
+                    type="text"
+                    value={host}
+                    onChange={(e) => setHost(e.target.value)}
+                    placeholder="https://admin.example.ru или http://127.0.0.1:8080"
+                    className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="col-span-4">
+                  <label className="block font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    Логин (опционально)
+                  </label>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="admin"
+                    className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 dark:bg-surface-900/80 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2">
+                <label className="block font-semibold text-slate-700 dark:text-slate-200">
+                  Автозапуск SSH-туннеля перед открытием (опционально)
+                </label>
+                <select
+                  value={webTunnelId}
+                  onChange={(e) => setWebTunnelId(e.target.value)}
+                  className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-2 text-slate-900 dark:text-slate-100"
+                >
+                  <option value="">Без туннеля (открыть URL напрямую)</option>
+                  {tunnels.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.localHost}:{t.localPort})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-500">
+                  При клике на подключение Termik сам запустит выбранный SSH-туннель (если он ещё не запущен) и откроет страницу в браузере. Логин и пароль можно скопировать в 1 клик прямо из списка.
+                </p>
+              </div>
+            </div>
+          ) : protocol === 'serial' ? (
             <div className="rounded-xl bg-slate-50 dark:bg-surface-900/80 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-slate-700 dark:text-slate-200">
