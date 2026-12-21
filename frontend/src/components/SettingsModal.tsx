@@ -33,6 +33,7 @@ export const SettingsModal: React.FC = () => {
     updateSettings,
     appInfo,
     knownHosts,
+    connections,
     profiles,
     vwStatus,
     vwItems,
@@ -81,6 +82,7 @@ export const SettingsModal: React.FC = () => {
   const [embedDiskKeys, setEmbedDiskKeys] = useState(true);
   const [backupBusy, setBackupBusy] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<BackupFileResult | null>(null);
+  const [selectedExportIds, setSelectedExportIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (settingsOpen) {
@@ -1115,29 +1117,126 @@ export const SettingsModal: React.FC = () => {
                   </button>
                 </div>
 
-                <div className="rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
-                  <div className="font-semibold text-slate-800 dark:text-slate-100">
-                    Экспорт структуры в JSON (без паролей)
+                <div className="rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-semibold text-slate-800 dark:text-slate-100">
+                      Экспорт и импорт отдельных подключений (JSON, без паролей)
+                    </div>
+                    {connections.length > 0 && (
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedExportIds(connections.map((c) => c.id))}
+                          className="text-blue-400 hover:text-blue-300"
+                        >
+                          Выбрать все
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedExportIds([])}
+                          className="text-slate-400 hover:text-slate-200"
+                        >
+                          Снять
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <p className="text-slate-500">
-                    Сохраняет папки, подключения с комментариями, туннели и сниппеты в читаемый JSON-файл без открытых паролей и ключей. Для полного бэкапа с зашифрованными секретами достаточно скопировать файл <code className="text-slate-400">data/termik.db</code>.
+                    Удобно передать коллеге отдельные серверы или папку: пароли и ключи не включаются.
                   </p>
-                  <button
-                    onClick={async () => {
-                      try {
-                        const p = await backend.exportStructureDialog();
-                        if (p) {
-                          pushToast(`Экспорт сохранён: ${p}`, 'success');
+
+                  {connections.length > 0 && (
+                    <div className="max-h-36 overflow-y-auto rounded-lg bg-white dark:bg-surface-850 border border-slate-200 dark:border-slate-800 p-2 space-y-1">
+                      {connections.map((c) => {
+                        const checked = selectedExportIds.includes(c.id);
+                        return (
+                          <label
+                            key={c.id}
+                            className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setSelectedExportIds((prev) =>
+                                    checked ? prev.filter((x) => x !== c.id) : [...prev, c.id]
+                                  )
+                                }
+                              />
+                              <span className="font-medium text-slate-800 dark:text-slate-100 truncate">
+                                {c.name}
+                              </span>
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                              {c.protocol.toUpperCase()} • {c.host}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      disabled={selectedExportIds.length === 0}
+                      onClick={async () => {
+                        try {
+                          const p = await backend.exportSelectedConnectionsDialog(selectedExportIds);
+                          if (p) {
+                            pushToast(
+                              `Экспортировано подключений (${selectedExportIds.length}): ${p}`,
+                              'success'
+                            );
+                          }
+                        } catch (err) {
+                          pushToast(`Ошибка экспорта: ${err}`, 'error');
                         }
-                      } catch (err) {
-                        pushToast(`Ошибка экспорта: ${err}`, 'error');
-                      }
-                    }}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Экспортировать JSON</span>
-                  </button>
+                      }}
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-medium"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Экспортировать выбранные ({selectedExportIds.length})</span>
+                    </button>
+
+                    <button
+                      onClick={async () => {
+                        try {
+                          const p = await backend.exportStructureDialog();
+                          if (p) {
+                            pushToast(`Полная структура экспортирована: ${p}`, 'success');
+                          }
+                        } catch (err) {
+                          pushToast(`Ошибка экспорта: ${err}`, 'error');
+                        }
+                      }}
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-medium"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Экспорт всей структуры</span>
+                    </button>
+
+                    <button
+                      onClick={async () => {
+                        try {
+                          const res = await backend.importTermikJSONDialog();
+                          if (res) {
+                            await refreshData();
+                            pushToast(
+                              `Импортировано из JSON: ${res.importedCount} подключений, папок: ${res.foldersCount}`,
+                              'success'
+                            );
+                          }
+                        } catch (err) {
+                          pushToast(`Ошибка импорта JSON: ${err}`, 'error');
+                        }
+                      }}
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-medium"
+                    >
+                      <FileUp className="w-4 h-4" />
+                      <span>Импорт Termik JSON</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

@@ -20,6 +20,7 @@ export const ConnectionModal: React.FC = () => {
   const {
     connectionModalOpen,
     editingConnection,
+    prefillConnection,
     defaultFolderId,
     folders,
     connections,
@@ -88,6 +89,9 @@ export const ConnectionModal: React.FC = () => {
     useAllMonitors: false,
     redirectClipboard: true,
     redirectDrives: false,
+    redirectSmartCards: true,
+    redirectUsb: false,
+    ignoreCertWarning: true,
     audioMode: 0,
     enableNla: true,
     gatewayHost: '',
@@ -158,6 +162,9 @@ export const ConnectionModal: React.FC = () => {
           useAllMonitors: Boolean(parsed.useAllMonitors),
           redirectClipboard: parsed.redirectClipboard ?? true,
           redirectDrives: Boolean(parsed.redirectDrives),
+          redirectSmartCards: parsed.redirectSmartCards ?? true,
+          redirectUsb: Boolean(parsed.redirectUsb),
+          ignoreCertWarning: parsed.ignoreCertWarning ?? true,
           audioMode: parsed.audioMode ?? 0,
           enableNla: parsed.enableNla ?? true,
           gatewayHost: parsed.gatewayHost || '',
@@ -170,12 +177,13 @@ export const ConnectionModal: React.FC = () => {
         void scanSerialPorts();
       }
     } else {
-      setName('');
-      setProtocol('ssh');
+      const pProto = prefillConnection?.protocol || 'ssh';
+      setName(prefillConnection?.name || '');
+      setProtocol(pProto);
       setFolderId(defaultFolderId || '');
-      setHost('');
-      setPort(22);
-      setUsername('root');
+      setHost(prefillConnection?.host || '');
+      setPort(prefillConnection?.port ?? PROTOCOL_META[pProto].defaultPort);
+      setUsername(pProto === 'rdp' ? 'Administrator' : pProto === 'web' ? '' : 'root');
       setCredentialMode('local');
       setCredentialProfileId('');
       setVaultwardenItemId('');
@@ -194,7 +202,7 @@ export const ConnectionModal: React.FC = () => {
       setSecretDirty(true);
       setWebTunnelId('');
     }
-  }, [connectionModalOpen, editingConnection, defaultFolderId]);
+  }, [connectionModalOpen, editingConnection, prefillConnection, defaultFolderId]);
 
   if (!connectionModalOpen) return null;
 
@@ -228,6 +236,17 @@ export const ConnectionModal: React.FC = () => {
     }
   };
 
+  const handleTogglePasswordVisibility = async () => {
+    if (showPass) {
+      setShowPass(false);
+      return;
+    }
+    if (editingConnection?.hasSecret && !secretLoaded) {
+      await handleRevealSecret();
+      return;
+    }
+    setShowPass(true);
+  };
   const handleBrowseKey = async () => {
     try {
       const p = await backend.browsePrivateKeyFile();
@@ -661,13 +680,13 @@ export const ConnectionModal: React.FC = () => {
                   <KeyRound className="w-3.5 h-3.5 text-blue-400" />
                   Аутентификация
                 </span>
-                {editingConnection?.hasSecret && !secretLoaded && (
+                {editingConnection?.hasSecret && !secretLoaded && authType !== 'password' && (
                   <button
                     type="button"
                     onClick={() => void handleRevealSecret()}
                     className="text-blue-400 hover:text-blue-300 font-medium"
                   >
-                    Показать / изменить сохранённый секрет
+                    Загрузить сохранённый ключ
                   </button>
                 )}
               </div>
@@ -842,8 +861,9 @@ export const ConnectionModal: React.FC = () => {
                       />
                       <button
                         type="button"
-                        onClick={() => setShowPass((v) => !v)}
+                        onClick={() => void handleTogglePasswordVisibility()}
                         className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                        title={showPass ? 'Скрыть пароль' : 'Показать сохранённый пароль'}
                       >
                         {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -1040,6 +1060,24 @@ export const ConnectionModal: React.FC = () => {
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
+                    checked={rdpCfg.redirectSmartCards}
+                    onChange={(e) =>
+                      setRdpCfg({ ...rdpCfg, redirectSmartCards: e.target.checked })
+                    }
+                  />
+                  <span>Проброс смарт-карт / USB-токенов (Рутокен, JaCarta, ЭЦП)</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={rdpCfg.redirectUsb}
+                    onChange={(e) => setRdpCfg({ ...rdpCfg, redirectUsb: e.target.checked })}
+                  />
+                  <span>Проброс USB-устройств (RemoteFX)</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
                     checked={rdpCfg.useAllMonitors}
                     onChange={(e) =>
                       setRdpCfg({ ...rdpCfg, useAllMonitors: e.target.checked })
@@ -1054,6 +1092,16 @@ export const ConnectionModal: React.FC = () => {
                     onChange={(e) => setRdpCfg({ ...rdpCfg, enableNla: e.target.checked })}
                   />
                   <span>Проверка на уровне сети (NLA)</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={rdpCfg.ignoreCertWarning}
+                    onChange={(e) =>
+                      setRdpCfg({ ...rdpCfg, ignoreCertWarning: e.target.checked })
+                    }
+                  />
+                  <span>Не предупреждать о сертификате удалённого компьютера</span>
                 </label>
               </div>
             </div>

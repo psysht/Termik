@@ -165,16 +165,19 @@ func (a *App) CloseVNC(sessionID string) {
 // --- RDP ---
 
 type rdpConnConfig struct {
-	Domain            string `json:"domain"`
-	FullScreen        bool   `json:"fullScreen"`
-	Width             int    `json:"width"`
-	Height            int    `json:"height"`
-	UseAllMonitors    bool   `json:"useAllMonitors"`
-	RedirectClipboard bool   `json:"redirectClipboard"`
-	RedirectDrives    bool   `json:"redirectDrives"`
-	AudioMode         int    `json:"audioMode"`
-	EnableNLA         bool   `json:"enableNla"`
-	GatewayHost       string `json:"gatewayHost"`
+	Domain             string `json:"domain"`
+	FullScreen         bool   `json:"fullScreen"`
+	Width              int    `json:"width"`
+	Height             int    `json:"height"`
+	UseAllMonitors     bool   `json:"useAllMonitors"`
+	RedirectClipboard  bool   `json:"redirectClipboard"`
+	RedirectDrives     bool   `json:"redirectDrives"`
+	RedirectSmartCards bool   `json:"redirectSmartCards"`
+	RedirectUSB        bool   `json:"redirectUsb"`
+	IgnoreCertWarning  bool   `json:"ignoreCertWarning"`
+	AudioMode          int    `json:"audioMode"`
+	EnableNLA          bool   `json:"enableNla"`
+	GatewayHost        string `json:"gatewayHost"`
 }
 
 func (a *App) LaunchRDP(connectionID, overridePassword string) (string, error) {
@@ -188,11 +191,13 @@ func (a *App) LaunchRDP(connectionID, overridePassword string) (string, error) {
 	}
 
 	rc := rdpConnConfig{
-		FullScreen:        true,
-		Width:             1600,
-		Height:            900,
-		RedirectClipboard: true,
-		EnableNLA:         true,
+		FullScreen:         true,
+		Width:              1600,
+		Height:             900,
+		RedirectClipboard:  true,
+		RedirectSmartCards: true,
+		IgnoreCertWarning:  true,
+		EnableNLA:          true,
 	}
 	if conn.ConfigJSON != "" {
 		_ = json.Unmarshal([]byte(conn.ConfigJSON), &rc)
@@ -208,20 +213,23 @@ func (a *App) LaunchRDP(connectionID, overridePassword string) (string, error) {
 	}
 
 	msg, err := rdpproto.Launch(rdpproto.Config{
-		Host:              conn.Host,
-		Port:              conn.Port,
-		Username:          user,
-		Domain:            rc.Domain,
-		Password:          sec.Password,
-		FullScreen:        rc.FullScreen,
-		Width:             rc.Width,
-		Height:            rc.Height,
-		UseAllMonitors:    rc.UseAllMonitors,
-		RedirectClipboard: rc.RedirectClipboard,
-		RedirectDrives:    rc.RedirectDrives,
-		AudioMode:         rc.AudioMode,
-		EnableNLA:         rc.EnableNLA,
-		GatewayHost:       rc.GatewayHost,
+		Host:               conn.Host,
+		Port:               conn.Port,
+		Username:           user,
+		Domain:             rc.Domain,
+		Password:           sec.Password,
+		FullScreen:         rc.FullScreen,
+		Width:              rc.Width,
+		Height:             rc.Height,
+		UseAllMonitors:     rc.UseAllMonitors,
+		RedirectClipboard:  rc.RedirectClipboard,
+		RedirectDrives:     rc.RedirectDrives,
+		RedirectSmartCards: rc.RedirectSmartCards,
+		RedirectUSB:        rc.RedirectUSB,
+		IgnoreCertWarning:  rc.IgnoreCertWarning,
+		AudioMode:          rc.AudioMode,
+		EnableNLA:          rc.EnableNLA,
+		GatewayHost:        rc.GatewayHost,
 	}, sshClient, cleanupSSH)
 	if err != nil {
 		return "", err

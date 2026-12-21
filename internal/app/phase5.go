@@ -284,3 +284,157 @@ func (a *App) ExportStructureDialog() (string, error) {
 	}
 	return savePath, nil
 }
+
+// ExportSelectedConnectionsDialog exports only the chosen connections (and their parent folders) to JSON without secrets.
+func (a *App) ExportSelectedConnectionsDialog(connectionIDs []string) (string, error) {
+	if a.ctx == nil {
+		return "", errors.New("контекст приложения не готов")
+	}
+	if len(connectionIDs) == 0 {
+		return "", errors.New("выберите хотя бы одно подключение для экспорта")
+	}
+
+	savePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "Экспорт выбранных подключений (без паролей)",
+		DefaultFilename: "termik-connections.json",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "JSON (*.json)", Pattern: "*.json"},
+		},
+	})
+	if err != nil || savePath == "" {
+		return "", err
+	}
+
+	selected := make(map[string]bool, len(connectionIDs))
+	for _, id := range connectionIDs {
+		selected[id] = true
+	}
+
+	allConns, _ := a.store.ListConnections()
+	allFolders, _ := a.store.ListFolders()
+	folderByID := make(map[string]db.Folder, len(allFolders))
+	for _, f := range allFolders {
+		folderByID[f.ID] = f
+	}
+
+	neededFolders := make(map[string]bool)
+	pickedConns := make([]db.Connection, 0, len(connectionIDs))
+	for _, c := range allConns {
+		if !selected[c.ID] {
+			continue
+		}
+		c.HasSecret = false
+		pickedConns = append(pickedConns, c)
+		// Walk parent folder chain
+		fid := c.FolderID
+		for fid != "" && !neededFolders[fid] {
+			neededFolders[fid] = true
+			if f, ok := folderByID[fid]; ok {
+				fid = f.ParentID
+			} else {
+				break
+			}
+		}
+	}
+
+	pickedFolders := make([]db.Folder, 0, len(neededFolders))
+	for _, f := range allFolders {
+		if neededFolders[f.ID] {
+			pickedFolders = append(pickedFolders, f)
+		}
+	}
+
+	payload := exportPayload{
+		Version:     AppVersion,
+		Folders:     pickedFolders,
+		Connections: pickedConns,
+		Tunnels:     []db.Tunnel{},
+		Snippets:    []db.Snippet{},
+	}
+	data, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("сериализация JSON: %w", err)
+	}
+	if err := os.WriteFile(savePath, data, 0o600); err != nil {
+		return "", err
+	}
+	return savePath, nil
+}
+
+// ImportTermikJSONDialog imports connections/folders/snippets from a Termik JSON export file.
+func (a *App) ImportTermikJSONDialog() (*ImportResult, error) {
+	if a.ctx == nil {
+		return nil, errors.New("контекст приложения не готов")
+	}
+	filePath, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Выберите файл экспорта Termik (.json)",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Termik JSON (*.json)", Pattern: "*.json"},
+			{DisplayName: "Все файлы (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil || filePath == "" {
+		return nil, err
+	}
+
+	raw, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil, err
+	}
+	var payload exportPayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return nil, fmt.Errorf("некорректный JSON-файл Termik: %w", err)
+	}
+
+	folderIDMap := make(map[string]string)
+	foldersCreated := 0
+	for _, f := range payload.Folders {
+		newID := uuid.NewString()
+		folderIDMap[f.ID] = newID
+	}
+	for _, f := range payload.Folders {
+		nf := f
+		nf.ID = folderIDMap[f.ID]
+		if f.ParentID != "" {
+			nf.ParentID = folderIDMap[f.ParentID]
+		}
+		nf.IsExpanded = true
+		if err := a.store.SaveFolder(&nf); err == nil {
+			foldersCreated++
+		}
+	}
+
+	connIDMap := make(map[string]string)
+	for _, c := range payload.Connections {
+		connIDMap[c.ID] = uuid.NewString()
+	}
+
+	imported := 0
+	for _, c := range payload.Connections {
+		nc := c
+		nc.ID = connIDMap[c.ID]
+		if c.FolderID != "" {
+			nc.FolderID = folderIDMap[c.FolderID]
+		}
+		if c.JumpConnectionID != "" {
+			nc.JumpConnectionID = connIDMap[c.JumpConnectionID]
+		}
+		nc.SecretEncrypted = nil
+		nc.HasSecret = false
+		nc.LastConnectedAt = nil
+		if err := a.store.SaveConnection(&nc); err == nil {
+			imported++
+		}
+	}
+
+	for _, sn := range payload.Snippets {
+		ns := sn
+		ns.ID = uuid.NewString()
+		_ = a.store.SaveSnippet(&ns)
+	}
+
+	return &ImportResult{
+		ImportedCount: imported,
+		FoldersCount:  foldersCreated,
+	}, nil
+}

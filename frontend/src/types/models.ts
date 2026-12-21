@@ -165,6 +165,9 @@ export interface RDPConfig {
   useAllMonitors: boolean;
   redirectClipboard: boolean;
   redirectDrives: boolean;
+  redirectSmartCards: boolean;
+  redirectUsb: boolean;
+  ignoreCertWarning: boolean;
   audioMode: number;
   enableNla: boolean;
   gatewayHost: string;
@@ -269,6 +272,51 @@ export interface WebCredentials {
 export interface BackupFileResult {
   filePath: string;
   manifest: BackupManifest;
+}
+
+export interface TCPCheckResult {
+  id: string;
+  status: 'online' | 'offline' | 'jump';
+  latencyMs: number;
+  error?: string;
+}
+
+export interface PingTarget {
+  id: string;
+  host: string;
+  mode: 'icmp' | 'tcp';
+  port: number;
+}
+
+export interface PingResult {
+  id: string;
+  alive: boolean;
+  latencyMs: number;
+  error?: string;
+}
+
+export interface ScanHost {
+  ip: string;
+  hostname: string;
+  openPorts: number[];
+  latencyMs: number;
+}
+
+export interface ScanProgress {
+  scanned: number;
+  total: number;
+  found: number;
+  done: boolean;
+}
+
+export interface DNSResult {
+  query: string;
+  addresses: string[];
+  cname: string;
+  mx: string[];
+  ns: string[];
+  txt: string[];
+  ptr: string[];
 }
 
 export interface FileEntry {

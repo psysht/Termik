@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 
 	"github.com/google/uuid"
@@ -26,7 +27,7 @@ import (
 	"termik/internal/vaultwarden"
 )
 
-const AppVersion = "0.6.0-beta"
+const AppVersion = "0.7.0-beta"
 
 type AppInfo struct {
 	Name       string `json:"name"`
@@ -80,9 +81,11 @@ type App struct {
 	serialMgr *serialproto.Manager
 	vncMgr    *vncproto.Manager
 	vwClient  *vaultwarden.Client
-	sessLog   *logging.SessionLogger
-	sysTray   *tray.Tray
-	forceQuit atomic.Bool
+	sessLog    *logging.SessionLogger
+	sysTray    *tray.Tray
+	forceQuit  atomic.Bool
+	scanMu     sync.Mutex
+	scanCancel context.CancelFunc
 }
 
 func New() (*App, error) {
@@ -251,6 +254,7 @@ func (a *App) applyWindowTheme(theme string) {
 }
 
 func (a *App) Shutdown(ctx context.Context) {
+	a.CancelSubnetScan()
 	if a.sysTray != nil {
 		a.sysTray.Stop()
 	}

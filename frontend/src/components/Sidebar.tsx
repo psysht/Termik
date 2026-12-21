@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -24,6 +25,7 @@ import {
   Terminal,
   Trash2,
   User,
+  Wrench,
   Zap,
 } from 'lucide-react';
 import { backend } from '../api/backend';
@@ -51,7 +53,12 @@ export const Sidebar: React.FC = () => {
     tunnels,
     tunnelStates,
     tunnelsViewOpen,
+    toolsViewOpen,
+    tcpStatusMap,
+    checkingTcp,
     setTunnelsViewOpen,
+    setToolsViewOpen,
+    checkAvailability,
     setActiveTab,
     closeConnectionSessions,
     cycleTheme,
@@ -136,6 +143,7 @@ export const Sidebar: React.FC = () => {
 
   const renderConnectionRow = (conn: Connection, depth: number) => {
     const meta = PROTOCOL_META[conn.protocol] || PROTOCOL_META.ssh;
+    const tcpState = tcpStatusMap[conn.id];
     const openTabs = tabs.filter(
       (t) =>
         t.connectionId === conn.id &&
@@ -217,6 +225,32 @@ export const Sidebar: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* TCP availability indicator (hidden on hover so action icons show cleanly) */}
+        {tcpState && (
+          <span
+            className={`group-hover:hidden text-[10px] font-mono shrink-0 ${
+              tcpState.status === 'online'
+                ? 'text-emerald-500 dark:text-emerald-400'
+                : tcpState.status === 'jump'
+                ? 'text-slate-400'
+                : 'text-red-400'
+            }`}
+            title={
+              tcpState.status === 'online'
+                ? `Порт доступен (${tcpState.latencyMs} мс)`
+                : tcpState.status === 'jump'
+                ? 'Подключение через Jump-хост'
+                : tcpState.error || 'Порт недоступен'
+            }
+          >
+            {tcpState.status === 'online'
+              ? `${tcpState.latencyMs} мс`
+              : tcpState.status === 'jump'
+              ? 'jump'
+              : 'offline'}
+          </span>
+        )}
 
         <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
           {isConnected ? (
@@ -395,6 +429,16 @@ export const Sidebar: React.FC = () => {
                 </div>
 
                 <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void checkAvailability(folder.id);
+                    }}
+                    className="p-1 rounded hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400"
+                    title="Проверить доступность серверов в папке (TCP)"
+                  >
+                    <Activity className="w-3.5 h-3.5" />
+                  </button>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -594,8 +638,18 @@ export const Sidebar: React.FC = () => {
         )}
 
         <div>
-          <div className="px-2 mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            {ru.sidebar.allConnections} ({filteredConnections.length})
+          <div className="px-2 mb-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            <span>
+              {ru.sidebar.allConnections} ({filteredConnections.length})
+            </span>
+            <button
+              onClick={() => void checkAvailability('')}
+              disabled={checkingTcp}
+              className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 hover:text-emerald-400 transition-colors"
+              title="Проверить доступность всех серверов (TCP)"
+            >
+              <Activity className={`w-3.5 h-3.5 ${checkingTcp ? 'animate-pulse text-blue-400' : ''}`} />
+            </button>
           </div>
           {folders.length === 0 && filteredConnections.length === 0 ? (
             <div className="px-3 py-8 text-center">
@@ -612,28 +666,41 @@ export const Sidebar: React.FC = () => {
         </div>
       </div>
 
-      {/* Bottom Tunnels shortcut */}
-      <div className="p-2 border-t border-slate-200 dark:border-slate-800">
+      {/* Bottom Tunnels & Tools bar */}
+      <div className="p-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 gap-1.5">
         <button
           onClick={() => setTunnelsViewOpen(!tunnelsViewOpen)}
-          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors ${
+          className={`flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-colors ${
             tunnelsViewOpen
               ? 'bg-blue-600/20 text-blue-400 border border-blue-500/40'
               : 'bg-slate-200/60 dark:bg-surface-800 hover:bg-slate-300/70 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200'
           }`}
         >
-          <span className="flex items-center gap-2">
-            <Network className="w-4 h-4 text-blue-400" />
-            <span>SSH-туннели</span>
+          <span className="flex items-center gap-1.5 min-w-0">
+            <Network className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <span className="truncate">Туннели</span>
           </span>
-          <span className="flex items-center gap-1.5 text-[11px]">
-            {activeTunnelsCount > 0 && (
+          <span className="text-[10px] shrink-0">
+            {activeTunnelsCount > 0 ? (
               <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold">
-                {activeTunnelsCount} акт.
+                {activeTunnelsCount}
               </span>
+            ) : (
+              <span className="text-slate-400">{tunnels.length}</span>
             )}
-            <span className="text-slate-400">{tunnels.length}</span>
           </span>
+        </button>
+
+        <button
+          onClick={() => setToolsViewOpen(!toolsViewOpen)}
+          className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-medium transition-colors ${
+            toolsViewOpen
+              ? 'bg-blue-600/20 text-blue-400 border border-blue-500/40'
+              : 'bg-slate-200/60 dark:bg-surface-800 hover:bg-slate-300/70 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200'
+          }`}
+        >
+          <Wrench className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+          <span className="truncate">Инструменты</span>
         </button>
       </div>
     </aside>

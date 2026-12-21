@@ -7,14 +7,18 @@ import type {
   ConnectionSecret,
   ConnectSSHRequest,
   CredentialProfile,
+  DNSResult,
   Folder,
   ImportResult,
   KnownHost,
   ListResult,
+  PingResult,
+  PingTarget,
   SaveConnectionRequest,
   SaveProfileRequest,
   SerialPortInfo,
   Snippet,
+  TCPCheckResult,
   Tunnel,
   TunnelRuntimeState,
   VaultStatus,
@@ -118,7 +122,9 @@ declare global {
           GetLogsDir(): Promise<string>;
           ImportSSHConfigDialog(): Promise<ImportResult | null>;
           ImportMobaXtermDialog(): Promise<ImportResult | null>;
+          ImportTermikJSONDialog(): Promise<ImportResult | null>;
           ExportStructureDialog(): Promise<string>;
+          ExportSelectedConnectionsDialog(connectionIds: string[]): Promise<string>;
           // Full 1-file encrypted backup & restore
           CreateFullBackupDialog(embedDiskKeys: boolean): Promise<BackupFileResult | null>;
           InspectBackupDialog(): Promise<BackupFileResult | null>;
@@ -129,6 +135,13 @@ declare global {
           SFTPUploadPaths(sftpId: string, remoteDir: string, localPaths: string[]): Promise<string[]>;
           FTPUploadPaths(ftpId: string, remoteDir: string, localPaths: string[]): Promise<string[]>;
           QuitApp(): Promise<void>;
+          // Network tools
+          CheckConnectionsAvailability(folderId: string): Promise<TCPCheckResult[]>;
+          PingTargetsBatch(targets: PingTarget[]): Promise<PingResult[]>;
+          StartSubnetScan(spec: string, ports: number[]): Promise<void>;
+          CancelSubnetScan(): Promise<void>;
+          SendWOL(macAddr: string, broadcastIp: string, port: number): Promise<void>;
+          LookupDNS(query: string): Promise<DNSResult>;
         };
       };
     };
@@ -260,7 +273,10 @@ export const backend = {
 
   importSSHConfigDialog: () => getApp().ImportSSHConfigDialog(),
   importMobaXtermDialog: () => getApp().ImportMobaXtermDialog(),
+  importTermikJSONDialog: () => getApp().ImportTermikJSONDialog(),
   exportStructureDialog: () => getApp().ExportStructureDialog(),
+  exportSelectedConnectionsDialog: (connectionIds: string[]) =>
+    getApp().ExportSelectedConnectionsDialog(connectionIds),
 
   createFullBackupDialog: (embedDiskKeys: boolean) =>
     getApp().CreateFullBackupDialog(embedDiskKeys),
@@ -274,6 +290,15 @@ export const backend = {
   ftpUploadPaths: (ftpId: string, remoteDir: string, localPaths: string[]) =>
     getApp().FTPUploadPaths(ftpId, remoteDir, localPaths),
   quitApp: () => getApp().QuitApp(),
+
+  checkConnectionsAvailability: (folderId = '') =>
+    getApp().CheckConnectionsAvailability(folderId),
+  pingTargetsBatch: (targets: PingTarget[]) => getApp().PingTargetsBatch(targets),
+  startSubnetScan: (spec: string, ports: number[]) => getApp().StartSubnetScan(spec, ports),
+  cancelSubnetScan: () => getApp().CancelSubnetScan(),
+  sendWOL: (macAddr: string, broadcastIp: string, port: number) =>
+    getApp().SendWOL(macAddr, broadcastIp, port),
+  lookupDNS: (query: string) => getApp().LookupDNS(query),
 
   onEvent<T>(eventName: string, handler: (payload: T) => void): () => void {
     if (!window.runtime?.EventsOn) {

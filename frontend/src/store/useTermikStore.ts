@@ -9,9 +9,11 @@ import type {
   Folder,
   HostKeyPrompt,
   KnownHost,
+  Protocol,
   SessionTab,
   Snippet,
   SplitLayout,
+  TCPCheckResult,
   TransferProgress,
   Tunnel,
   TunnelRuntimeState,
@@ -49,6 +51,9 @@ interface TermikState {
   multiExecEnabled: boolean;
   multiExecTabIds: string[];
   tunnelsViewOpen: boolean;
+  toolsViewOpen: boolean;
+  tcpStatusMap: Record<string, TCPCheckResult>;
+  checkingTcp: boolean;
 
   sidebarCollapsed: boolean;
   notesOpen: boolean;
@@ -59,6 +64,7 @@ interface TermikState {
 
   connectionModalOpen: boolean;
   editingConnection: Connection | null;
+  prefillConnection: { name?: string; host?: string; port?: number; protocol?: Protocol } | null;
   defaultFolderId: string;
 
   folderModalOpen: boolean;
@@ -80,7 +86,11 @@ interface TermikState {
   syncSystemTheme: () => void;
   cycleTheme: () => Promise<void>;
 
-  openConnectionModal: (conn?: Connection | null, folderId?: string) => void;
+  openConnectionModal: (
+    conn?: Connection | null,
+    folderId?: string,
+    prefill?: { name?: string; host?: string; port?: number; protocol?: Protocol } | null
+  ) => void;
   closeConnectionModal: () => void;
   openFolderModal: (folder?: Folder | null) => void;
   closeFolderModal: () => void;
@@ -88,6 +98,8 @@ interface TermikState {
   closeTunnelModal: () => void;
 
   setTunnelsViewOpen: (v: boolean) => void;
+  setToolsViewOpen: (v: boolean) => void;
+  checkAvailability: (folderId?: string) => Promise<void>;
   setTunnelState: (st: TunnelRuntimeState) => void;
   setActiveTransfer: (p: TransferProgress | null) => void;
 
@@ -195,6 +207,9 @@ export const useTermikStore = create<TermikState>((set, get) => ({
   multiExecEnabled: false,
   multiExecTabIds: [],
   tunnelsViewOpen: false,
+  toolsViewOpen: false,
+  tcpStatusMap: {},
+  checkingTcp: false,
 
   sidebarCollapsed: false,
   notesOpen: false,
@@ -205,6 +220,7 @@ export const useTermikStore = create<TermikState>((set, get) => ({
 
   connectionModalOpen: false,
   editingConnection: null,
+  prefillConnection: null,
   defaultFolderId: '',
 
   folderModalOpen: false,
@@ -332,15 +348,21 @@ export const useTermikStore = create<TermikState>((set, get) => ({
     get().pushToast(labels[nextTheme], 'info');
   },
 
-  openConnectionModal: (conn = null, folderId = '') =>
+  openConnectionModal: (conn = null, folderId = '', prefill = null) =>
     set({
       connectionModalOpen: true,
       editingConnection: conn,
+      prefillConnection: conn ? null : prefill,
       defaultFolderId: conn ? conn.folderId : folderId,
     }),
 
   closeConnectionModal: () =>
-    set({ connectionModalOpen: false, editingConnection: null, defaultFolderId: '' }),
+    set({
+      connectionModalOpen: false,
+      editingConnection: null,
+      prefillConnection: null,
+      defaultFolderId: '',
+    }),
 
   openFolderModal: (folder = null) =>
     set({ folderModalOpen: true, editingFolder: folder }),
@@ -354,7 +376,35 @@ export const useTermikStore = create<TermikState>((set, get) => ({
   closeTunnelModal: () =>
     set({ tunnelModalOpen: false, editingTunnel: null }),
 
-  setTunnelsViewOpen: (v) => set({ tunnelsViewOpen: v }),
+  setTunnelsViewOpen: (v) =>
+    set((s) => ({ tunnelsViewOpen: v, toolsViewOpen: v ? false : s.toolsViewOpen })),
+
+  setToolsViewOpen: (v) =>
+    set((s) => ({ toolsViewOpen: v, tunnelsViewOpen: v ? false : s.tunnelsViewOpen })),
+
+  checkAvailability: async (folderId = '') => {
+    set({ checkingTcp: true });
+    try {
+      const results = await backend.checkConnectionsAvailability(folderId);
+      set((s) => {
+        const next = { ...s.tcpStatusMap };
+        for (const r of results || []) {
+          next[r.id] = r;
+        }
+        return { tcpStatusMap: next };
+      });
+      const online = (results || []).filter((r) => r.status === 'online').length;
+      const offline = (results || []).filter((r) => r.status === 'offline').length;
+      get().pushToast(
+        `Проверка завершена: доступно ${online}, недоступно ${offline}`,
+        offline > 0 ? 'info' : 'success'
+      );
+    } catch (err) {
+      get().pushToast(`Ошибка проверки доступности: ${err}`, 'error');
+    } finally {
+      set({ checkingTcp: false });
+    }
+  },
 
   setTunnelState: (st) =>
     set((s) => ({
@@ -924,7 +974,7 @@ export const useTermikStore = create<TermikState>((set, get) => ({
     set({ activeTabId: tabs[idx].id, tunnelsViewOpen: false });
   },
 
-  setActiveTab: (tabId) => set({ activeTabId: tabId, tunnelsViewOpen: false }),
+  setActiveTab: (tabId) => set({ activeTabId: tabId, tunnelsViewOpen: false, toolsViewOpen: false }),
 
   markSessionClosed: (sessionId, reason) => {
     set((s) => ({

@@ -55,6 +55,7 @@ export const TabBar: React.FC = () => {
     toggleNotes,
     setQuickConnectOpen,
     tunnelsViewOpen,
+    toolsViewOpen,
   } = useTermikStore();
 
   const [dragTabId, setDragTabId] = useState<string | null>(null);
@@ -65,7 +66,10 @@ export const TabBar: React.FC = () => {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const tabsMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const activeTab = !tunnelsViewOpen ? tabs.find((t) => t.id === activeTabId) || null : null;
+  const activeTab =
+    !tunnelsViewOpen && !toolsViewOpen
+      ? tabs.find((t) => t.id === activeTabId) || null
+      : null;
   const ctxTab = ctxMenu ? tabs.find((t) => t.id === ctxMenu.tabId) || null : null;
 
   // Close menus on outside click or Escape
@@ -112,7 +116,7 @@ export const TabBar: React.FC = () => {
         </button>
 
         {tabs.map((tab) => {
-          const isActive = tab.id === activeTabId && !tunnelsViewOpen;
+          const isActive = tab.id === activeTabId && !tunnelsViewOpen && !toolsViewOpen;
           const isDropTarget = dragOverTabId === tab.id && dragTabId !== tab.id;
           const dotColor =
             tab.status === 'connected'
@@ -203,7 +207,7 @@ export const TabBar: React.FC = () => {
 
       {/* Right toolbar: Split + Multi-Exec + active session tools + tabs dropdown */}
       <div className="flex items-center gap-1 pl-2 shrink-0">
-        {tabs.length >= 2 && !tunnelsViewOpen && (
+        {tabs.length >= 2 && !tunnelsViewOpen && !toolsViewOpen && (
           <>
             <div
               className="flex items-center bg-slate-200/80 dark:bg-surface-850 rounded-lg p-0.5 border border-slate-300/60 dark:border-slate-800 mr-1"

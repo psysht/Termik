@@ -33,11 +33,14 @@ type Config struct {
 	Width             int    `json:"width"`
 	Height            int    `json:"height"`
 	UseAllMonitors    bool   `json:"useAllMonitors"`
-	RedirectClipboard bool   `json:"redirectClipboard"`
-	RedirectDrives    bool   `json:"redirectDrives"`
-	AudioMode         int    `json:"audioMode"` // 0=local, 1=remote, 2=none
-	EnableNLA         bool   `json:"enableNla"`
-	GatewayHost       string `json:"gatewayHost"`
+	RedirectClipboard  bool   `json:"redirectClipboard"`
+	RedirectDrives     bool   `json:"redirectDrives"`
+	RedirectSmartCards bool   `json:"redirectSmartCards"`
+	RedirectUSB        bool   `json:"redirectUsb"`
+	IgnoreCertWarning  bool   `json:"ignoreCertWarning"`
+	AudioMode          int    `json:"audioMode"` // 0=local, 1=remote, 2=none
+	EnableNLA          bool   `json:"enableNla"`
+	GatewayHost        string `json:"gatewayHost"`
 }
 
 // Launch opens Windows native mstsc.exe with a temporary .rdp file.
@@ -192,6 +195,17 @@ func buildRDPFile(cfg Config, fullAddress string) (string, error) {
 		b.WriteString("drivestoredirect:s:\r\n")
 	}
 
+	if cfg.RedirectSmartCards {
+		b.WriteString("redirectsmartcards:i:1\r\n")
+	} else {
+		b.WriteString("redirectsmartcards:i:0\r\n")
+	}
+
+	if cfg.RedirectUSB {
+		b.WriteString("usbdevicestoredirect:s:*\r\n")
+		b.WriteString("devicestoredirect:s:*\r\n")
+	}
+
 	b.WriteString(fmt.Sprintf("audiomode:i:%d\r\n", cfg.AudioMode))
 
 	if cfg.EnableNLA {
@@ -206,7 +220,12 @@ func buildRDPFile(cfg Config, fullAddress string) (string, error) {
 		b.WriteString("gatewayprofileusagemethod:i:1\r\n")
 	}
 
-	b.WriteString("authentication level:i:2\r\n")
+	b.WriteString("negotiate security layer:i:1\r\n")
+	if cfg.IgnoreCertWarning {
+		b.WriteString("authentication level:i:0\r\n")
+	} else {
+		b.WriteString("authentication level:i:2\r\n")
+	}
 	return b.String(), nil
 }
 

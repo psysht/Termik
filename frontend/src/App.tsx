@@ -14,6 +14,7 @@ import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TabBar } from './components/TabBar';
 import { TerminalPane } from './components/TerminalPane';
+import { ToolsView } from './components/ToolsView';
 import { TunnelModal } from './components/TunnelModal';
 import { TunnelsView } from './components/TunnelsView';
 import { VaultGate } from './components/VaultGate';
@@ -38,6 +39,7 @@ export const App: React.FC = () => {
     multiExecEnabled,
     multiExecTabIds,
     tunnelsViewOpen,
+    toolsViewOpen,
     toasts,
     bootstrap,
     syncSystemTheme,
@@ -161,7 +163,8 @@ export const App: React.FC = () => {
     return new Set<string>(chosen);
   }, [tabs, activeTabId, splitLayout]);
 
-  const effectiveSplit = splitLayout !== '1' && visibleTabIds.size > 1 && !tunnelsViewOpen;
+  const effectiveSplit =
+    splitLayout !== '1' && visibleTabIds.size > 1 && !tunnelsViewOpen && !toolsViewOpen;
 
   const connectedTermTabs = tabs.filter(
     (t) => (t.protocol === 'ssh' || t.protocol === 'serial') && t.status === 'connected'
@@ -188,7 +191,7 @@ export const App: React.FC = () => {
           <TabBar />
 
           {/* Multi-Exec broadcast bar */}
-          {multiExecEnabled && !tunnelsViewOpen && (
+          {multiExecEnabled && !tunnelsViewOpen && !toolsViewOpen && (
             <div className="px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between gap-2 text-xs select-none">
               <div className="flex items-center gap-2 flex-wrap min-w-0">
                 <span className="flex items-center gap-1.5 font-semibold text-amber-400 shrink-0">
@@ -235,6 +238,8 @@ export const App: React.FC = () => {
             >
               {tunnelsViewOpen ? (
                 <TunnelsView />
+              ) : toolsViewOpen ? (
+                <ToolsView />
               ) : tabs.length === 0 ? (
                 <div className="h-full w-full flex flex-col items-center justify-center p-8 text-center select-none">
                   <div className="w-16 h-16 rounded-2xl bg-blue-600/10 border border-blue-500/20 flex items-center justify-center text-blue-500 mb-5">
@@ -272,7 +277,7 @@ export const App: React.FC = () => {
                 </div>
               ) : (
                 tabs.map((tab) => {
-                  const visible = !tunnelsViewOpen && visibleTabIds.has(tab.id);
+                  const visible = !tunnelsViewOpen && !toolsViewOpen && visibleTabIds.has(tab.id);
                   const focused = tab.id === activeTabId;
                   if (tab.protocol === 'sftp' || tab.protocol === 'ftp') {
                     return (
@@ -312,7 +317,7 @@ export const App: React.FC = () => {
               )}
             </main>
 
-            {!tunnelsViewOpen && <NotesDrawer />}
+            {!tunnelsViewOpen && !toolsViewOpen && <NotesDrawer />}
           </div>
         </div>
       </div>

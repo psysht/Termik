@@ -18,11 +18,14 @@ type Config struct {
 	Width             int    `json:"width"`
 	Height            int    `json:"height"`
 	UseAllMonitors    bool   `json:"useAllMonitors"`
-	RedirectClipboard bool   `json:"redirectClipboard"`
-	RedirectDrives    bool   `json:"redirectDrives"`
-	AudioMode         int    `json:"audioMode"`
-	EnableNLA         bool   `json:"enableNla"`
-	GatewayHost       string `json:"gatewayHost"`
+	RedirectClipboard  bool   `json:"redirectClipboard"`
+	RedirectDrives     bool   `json:"redirectDrives"`
+	RedirectSmartCards bool   `json:"redirectSmartCards"`
+	RedirectUSB        bool   `json:"redirectUsb"`
+	IgnoreCertWarning  bool   `json:"ignoreCertWarning"`
+	AudioMode          int    `json:"audioMode"`
+	EnableNLA          bool   `json:"enableNla"`
+	GatewayHost        string `json:"gatewayHost"`
 }
 
 func Launch(cfg Config, sshClient *gossh.Client, cleanupSSH func()) (string, error) {
