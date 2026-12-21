@@ -1,0 +1,1141 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Archive,
+  ArchiveRestore,
+  CheckCircle2,
+  Cloud,
+  Database,
+  Download,
+  FileUp,
+  FolderOpen,
+  KeyRound,
+  Palette,
+  Plus,
+  RefreshCw,
+  Server,
+  Trash2,
+  Unplug,
+  Users,
+  X,
+} from 'lucide-react';
+import { backend } from '../api/backend';
+import { useTermikStore } from '../store/useTermikStore';
+import type { AppSettings, AuthType, BackupFileResult, CredentialProfile } from '../types/models';
+
+type TabKey = 'general' | 'security' | 'profiles' | 'knownHosts' | 'vaultwarden' | 'importExport';
+
+export const SettingsModal: React.FC = () => {
+  const {
+    settingsOpen,
+    settingsTab,
+    setSettingsOpen,
+    settings,
+    updateSettings,
+    appInfo,
+    knownHosts,
+    profiles,
+    vwStatus,
+    vwItems,
+    refreshKnownHosts,
+    refreshData,
+    refreshVaultwarden,
+    pushToast,
+  } = useTermikStore();
+
+  const [tab, setTab] = useState<TabKey>('general');
+  const [draft, setDraft] = useState<AppSettings>(settings);
+
+  // Master password change
+  const [oldPass, setOldPass] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [confirmPass, setConfirmPass] = useState('');
+  const [passMsg, setPassMsg] = useState('');
+
+  // Profile editor state
+  const [editingProfId, setEditingProfId] = useState<string | null>(null);
+  const [profName, setProfName] = useState('');
+  const [profSource, setProfSource] = useState<'local' | 'vaultwarden'>('local');
+  const [profUser, setProfUser] = useState('');
+  const [profAuthType, setProfAuthType] = useState<AuthType>('password');
+  const [profPass, setProfPass] = useState('');
+  const [profKeyPath, setProfKeyPath] = useState('');
+  const [profKeyText, setProfKeyText] = useState('');
+  const [profPassphrase, setProfPassphrase] = useState('');
+  const [profVwItemId, setProfVwItemId] = useState('');
+  const [profComment, setProfComment] = useState('');
+  const [profDirtySecret, setProfDirtySecret] = useState(true);
+
+  // Vaultwarden config form
+  const [vwUrl, setVwUrl] = useState('');
+  const [vwMode, setVwMode] = useState<'api_key' | 'password'>('api_key');
+  const [vwEmail, setVwEmail] = useState('');
+  const [vwClientId, setVwClientId] = useState('');
+  const [vwClientSecret, setVwClientSecret] = useState('');
+  const [vwMasterPass, setVwMasterPass] = useState('');
+  const [vwTotp, setVwTotp] = useState('');
+  const [vwSkipTls, setVwSkipTls] = useState(false);
+  const [vwLoading, setVwLoading] = useState(false);
+  const [vwError, setVwError] = useState('');
+
+  // Full 1-file Backup / Restore
+  const [embedDiskKeys, setEmbedDiskKeys] = useState(true);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<BackupFileResult | null>(null);
+
+  useEffect(() => {
+    if (settingsOpen) {
+      setTab(settingsTab);
+      setDraft(settings);
+      setOldPass('');
+      setNewPass('');
+      setConfirmPass('');
+      setPassMsg('');
+      setVwUrl(vwStatus.serverUrl || '');
+      setVwMode(vwStatus.mode === 'password' ? 'password' : 'api_key');
+      setVwEmail(vwStatus.email || '');
+      setVwSkipTls(Boolean(vwStatus.skipTlsVerify));
+      setVwClientId('');
+      setVwClientSecret('');
+      setVwMasterPass('');
+      setVwTotp('');
+      setVwError('');
+      void refreshKnownHosts();
+    }
+  }, [settingsOpen, settingsTab, settings, vwStatus, refreshKnownHosts]);
+
+  if (!settingsOpen) return null;
+
+  const handleSaveSettings = async () => {
+    try {
+      await updateSettings(draft);
+      pushToast('Настройки сохранены', 'success');
+    } catch (err) {
+      pushToast(String(err), 'error');
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPassMsg('');
+    if (newPass.length < 4) {
+      setPassMsg('Новый пароль должен содержать минимум 4 символа');
+      return;
+    }
+    if (newPass !== confirmPass) {
+      setPassMsg('Новые пароли не совпадают');
+      return;
+    }
+    try {
+      await backend.changeMasterPassword(oldPass, newPass);
+      setOldPass('');
+      setNewPass('');
+      setConfirmPass('');
+      pushToast('Мастер-пароль успешно изменён', 'success');
+    } catch (err) {
+      setPassMsg(String(err));
+    }
+  };
+
+  const handleDeleteKnownHost = async (hostPort: string) => {
+    await backend.deleteKnownHost(hostPort);
+    await refreshKnownHosts();
+    pushToast(`Ключ хоста ${hostPort} удалён`, 'info');
+  };
+
+  // --- Profiles ---
+  const resetProfileForm = () => {
+    setEditingProfId(null);
+    setProfName('');
+    setProfSource('local');
+    setProfUser('');
+    setProfAuthType('password');
+    setProfPass('');
+    setProfKeyPath('');
+    setProfKeyText('');
+    setProfPassphrase('');
+    setProfVwItemId('');
+    setProfComment('');
+    setProfDirtySecret(true);
+  };
+
+  const startEditProfile = (p: CredentialProfile) => {
+    setEditingProfId(p.id);
+    setProfName(p.name);
+    setProfSource(p.sourceType);
+    setProfUser(p.username);
+    setProfAuthType(p.authType);
+    setProfPass('');
+    setProfKeyPath('');
+    setProfKeyText('');
+    setProfPassphrase('');
+    setProfVwItemId(p.vaultwardenItemId || '');
+    setProfComment(p.comment || '');
+    setProfDirtySecret(false);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profName.trim()) {
+      pushToast('Укажите название профиля', 'error');
+      return;
+    }
+    try {
+      await backend.saveCredentialProfile({
+        profile: {
+          id: editingProfId || '',
+          name: profName.trim(),
+          sourceType: profSource,
+          username: profUser.trim(),
+          authType: profAuthType,
+          hasSecret: false,
+          vaultwardenItemId: profSource === 'vaultwarden' ? profVwItemId : '',
+          comment: profComment.trim(),
+        },
+        secret: {
+          password: profPass,
+          privateKey: profKeyText,
+          privateKeyPath: profKeyPath,
+          passphrase: profPassphrase,
+        },
+        updateSecret: !editingProfId || profDirtySecret,
+      });
+      await refreshData();
+      resetProfileForm();
+      pushToast('Профиль учётных данных сохранён', 'success');
+    } catch (err) {
+      pushToast(String(err), 'error');
+    }
+  };
+
+  const handleDeleteProfile = async (p: CredentialProfile) => {
+    if (!window.confirm(`Удалить профиль «${p.name}»?`)) return;
+    await backend.deleteCredentialProfile(p.id);
+    await refreshData();
+    if (editingProfId === p.id) resetProfileForm();
+    pushToast(`Профиль «${p.name}» удалён`, 'info');
+  };
+
+  // --- Vaultwarden ---
+  const handleConnectVW = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setVwError('');
+    setVwLoading(true);
+    try {
+      const st = await backend.connectVaultwarden({
+        serverUrl: vwUrl.trim(),
+        mode: vwMode,
+        email: vwEmail.trim(),
+        clientId: vwClientId.trim(),
+        clientSecret: vwClientSecret.trim(),
+        masterPassword: vwMasterPass,
+        twoFactorCode: vwTotp.trim(),
+        skipTlsVerify: vwSkipTls,
+      });
+      await refreshVaultwarden();
+      setVwMasterPass('');
+      setVwClientSecret('');
+      setVwTotp('');
+      pushToast(`Vaultwarden синхронизирован: загружено записей — ${st.itemCount}`, 'success');
+    } catch (err) {
+      setVwError(String(err));
+    } finally {
+      setVwLoading(false);
+    }
+  };
+
+  const handleSyncVW = async () => {
+    setVwError('');
+    setVwLoading(true);
+    try {
+      const st = await backend.syncVaultwarden();
+      await refreshVaultwarden();
+      pushToast(`Сейф Vaultwarden обновлён (${st.itemCount} записей)`, 'success');
+    } catch (err) {
+      setVwError(String(err));
+    } finally {
+      setVwLoading(false);
+    }
+  };
+
+  const handleDisconnectVW = async () => {
+    if (!window.confirm('Отключить Vaultwarden и удалить сохранённые настройки подключения?')) return;
+    await backend.disconnectVaultwarden();
+    await refreshVaultwarden();
+    setVwUrl('');
+    setVwEmail('');
+    setVwClientId('');
+    setVwClientSecret('');
+    setVwMasterPass('');
+    pushToast('Vaultwarden отключён', 'info');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div className="w-full max-w-3xl h-[600px] flex flex-col rounded-2xl bg-white dark:bg-surface-850 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+        <div className="px-5 py-3.5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Настройки Termik</h2>
+          <button
+            onClick={() => setSettingsOpen(false)}
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-200"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 flex min-h-0">
+          {/* Left nav */}
+          <nav className="w-52 shrink-0 p-2.5 border-r border-slate-200 dark:border-slate-800 space-y-1 text-xs">
+            {[
+              { id: 'general' as TabKey, label: 'Интерфейс и терминал', icon: Palette },
+              { id: 'security' as TabKey, label: 'Безопасность и база', icon: KeyRound },
+              { id: 'profiles' as TabKey, label: 'Учётные профили', icon: Users },
+              { id: 'vaultwarden' as TabKey, label: 'Vaultwarden API', icon: Cloud },
+              { id: 'knownHosts' as TabKey, label: 'Известные хосты', icon: Server },
+              { id: 'importExport' as TabKey, label: 'Бэкап и импорт', icon: Archive },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setTab(item.id)}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-colors ${
+                    tab === item.id
+                      ? 'bg-blue-600/20 text-blue-400 font-medium'
+                      : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-200'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.id === 'vaultwarden' && vwStatus.connected && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Content */}
+          <div className="flex-1 overflow-y-auto p-5 text-xs space-y-4">
+            {tab === 'general' && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-medium text-slate-500 mb-1">Оформление (День / Ночь)</label>
+                    <select
+                      value={draft.theme}
+                      onChange={(e) =>
+                        setDraft({ ...draft, theme: e.target.value as AppSettings['theme'] })
+                      }
+                      className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="system">Как в системе (Авто)</option>
+                      <option value="light">Светлое (День)</option>
+                      <option value="dark">Тёмное (Ночь)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-medium text-slate-500 mb-1">Цветовая схема терминала</label>
+                    <select
+                      value={draft.terminalTheme}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          terminalTheme: e.target.value as AppSettings['terminalTheme'],
+                        })
+                      }
+                      className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="auto">Авто (под тему интерфейса)</option>
+                      <option value="oneDark">One Dark</option>
+                      <option value="dracula">Dracula</option>
+                      <option value="nord">Nord</option>
+                      <option value="light">Светлая</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="col-span-2">
+                    <label className="block font-medium text-slate-500 mb-1">Шрифт терминала</label>
+                    <input
+                      type="text"
+                      value={draft.terminalFontFamily}
+                      onChange={(e) => setDraft({ ...draft, terminalFontFamily: e.target.value })}
+                      className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 font-mono text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-slate-500 mb-1">Размер (px)</label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={28}
+                      value={draft.terminalFontSize}
+                      onChange={(e) => setDraft({ ...draft, terminalFontSize: Number(e.target.value) })}
+                      className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-medium text-slate-500 mb-1">SSH Keep-Alive (сек)</label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={300}
+                    value={draft.keepAliveSec}
+                    onChange={(e) => setDraft({ ...draft, keepAliveSec: Number(e.target.value) })}
+                    className="w-36 rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={draft.copyOnSelect}
+                      onChange={(e) => setDraft({ ...draft, copyOnSelect: e.target.checked })}
+                    />
+                    <span>Копировать текст при выделении мышью (как в PuTTY / MobaXterm)</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={draft.rightClickPaste}
+                      onChange={(e) => setDraft({ ...draft, rightClickPaste: e.target.checked })}
+                    />
+                    <span>Вставлять из буфера обмена по правому клику</span>
+                  </label>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    onClick={() => void handleSaveSettings()}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium"
+                  >
+                    Применить настройки
+                  </button>
+                </div>
+              </>
+            )}
+
+            {tab === 'security' && (
+              <>
+                <div className="rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-1.5">
+                  <div className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <Database className="w-3.5 h-3.5 text-blue-400" />
+                    <span>Расположение базы данных</span>
+                  </div>
+                  <div className="font-mono text-[11px] text-slate-400 break-all">
+                    {appInfo?.dbPath}
+                  </div>
+                  <div className="text-[11px] text-emerald-400">
+                    {appInfo?.isPortable
+                      ? 'Режим Portable: данные хранятся в папке ./data рядом с программой.'
+                      : 'Системный режим: каталог программы только для чтения, используется AppData.'}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-medium text-slate-500 mb-1">
+                    Автоблокировка сейфа при простое
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={draft.lockTimeoutMin}
+                      onChange={(e) => setDraft({ ...draft, lockTimeoutMin: Number(e.target.value) })}
+                      className="rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
+                    >
+                      <option value={5}>5 минут</option>
+                      <option value={15}>15 минут</option>
+                      <option value={30}>30 минут</option>
+                      <option value={60}>1 час</option>
+                      <option value={0}>Отключена</option>
+                    </select>
+                    <button
+                      onClick={() => void handleSaveSettings()}
+                      className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium"
+                    >
+                      Сохранить
+                    </button>
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={handleChangePassword}
+                  className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5"
+                >
+                  <div className="font-semibold text-slate-800 dark:text-slate-100">
+                    Смена мастер-пароля
+                  </div>
+                  <input
+                    type="password"
+                    value={oldPass}
+                    onChange={(e) => setOldPass(e.target.value)}
+                    placeholder="Текущий мастер-пароль"
+                    className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="password"
+                      value={newPass}
+                      onChange={(e) => setNewPass(e.target.value)}
+                      placeholder="Новый мастер-пароль"
+                      className="rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
+                    />
+                    <input
+                      type="password"
+                      value={confirmPass}
+                      onChange={(e) => setConfirmPass(e.target.value)}
+                      placeholder="Повторите новый"
+                      className="rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  {passMsg && <div className="text-red-400">{passMsg}</div>}
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium"
+                  >
+                    Изменить мастер-пароль
+                  </button>
+                </form>
+              </>
+            )}
+
+            {tab === 'profiles' && (
+              <div className="space-y-4">
+                <p className="text-slate-500">
+                  Общие профили позволяют задать логин/пароль или SSH-ключ один раз и переиспользовать их в десятках подключений.
+                </p>
+
+                <form
+                  onSubmit={handleSaveProfile}
+                  className="rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-800 dark:text-slate-100">
+                      {editingProfId ? 'Редактирование профиля' : 'Новый профиль учётных данных'}
+                    </span>
+                    {editingProfId && (
+                      <button
+                        type="button"
+                        onClick={resetProfileForm}
+                        className="text-slate-400 hover:text-slate-200"
+                      >
+                        Сбросить
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      value={profName}
+                      onChange={(e) => setProfName(e.target.value)}
+                      placeholder="Название профиля (напр. Админ Linux)"
+                      className="rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-slate-900 dark:text-slate-100"
+                    />
+                    <select
+                      value={profSource}
+                      onChange={(e) => setProfSource(e.target.value as 'local' | 'vaultwarden')}
+                      className="rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="local">Локальный сейф</option>
+                      <option value="vaultwarden">Запись из Vaultwarden</option>
+                    </select>
+                  </div>
+
+                  {profSource === 'local' ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          value={profUser}
+                          onChange={(e) => setProfUser(e.target.value)}
+                          placeholder="Пользователь (напр. root)"
+                          className="rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-3 py-1.5 font-mono text-slate-900 dark:text-slate-100"
+                        />
+                        <select
+                          value={profAuthType}
+                          onChange={(e) => {
+                            setProfAuthType(e.target.value as AuthType);
+                            setProfDirtySecret(true);
+                          }}
+                          className="rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-slate-100"
+                        >
+                          <option value="password">Пароль</option>
+                          <option value="key_file">Файл SSH-ключа</option>
+                          <option value="key">Приватный ключ (текст)</option>
+                        </select>
+                      </div>
+
+                      {profAuthType === 'password' && (
+                        <input
+                          type="password"
+                          value={profPass}
+                          onChange={(e) => {
+                            setProfPass(e.target.value);
+                            setProfDirtySecret(true);
+                          }}
+                          placeholder={editingProfId ? '•••••••• (оставьте пустым, чтобы не менять)' : 'Пароль'}
+                          className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-slate-900 dark:text-slate-100"
+                        />
+                      )}
+
+                      {profAuthType === 'key_file' && (
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={profKeyPath}
+                            onChange={(e) => {
+                              setProfKeyPath(e.target.value);
+                              setProfDirtySecret(true);
+                            }}
+                            placeholder="Путь к файлу SSH-ключа"
+                            className="flex-1 rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-3 py-1.5 font-mono text-slate-900 dark:text-slate-100"
+                          />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const p = await backend.browsePrivateKeyFile();
+                              if (p) {
+                                setProfKeyPath(p);
+                                setProfDirtySecret(true);
+                              }
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-200 flex items-center gap-1"
+                          >
+                            <FolderOpen className="w-3.5 h-3.5" />
+                            <span>Обзор</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {profAuthType === 'key' && (
+                        <textarea
+                          rows={3}
+                          value={profKeyText}
+                          onChange={(e) => {
+                            setProfKeyText(e.target.value);
+                            setProfDirtySecret(true);
+                          }}
+                          placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                          className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-3 py-1.5 font-mono text-[11px] text-slate-900 dark:text-slate-100"
+                        />
+                      )}
+
+                      {profAuthType !== 'password' && (
+                        <input
+                          type="password"
+                          value={profPassphrase}
+                          onChange={(e) => {
+                            setProfPassphrase(e.target.value);
+                            setProfDirtySecret(true);
+                          }}
+                          placeholder="Passphrase (если есть)"
+                          className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-slate-900 dark:text-slate-100"
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <select
+                      value={profVwItemId}
+                      onChange={(e) => setProfVwItemId(e.target.value)}
+                      className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="">Выберите запись Vaultwarden...</option>
+                      {vwItems.map((it) => (
+                        <option key={it.id} value={it.id}>
+                          {it.name} {it.username ? `(${it.username})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={profComment}
+                      onChange={(e) => setProfComment(e.target.value)}
+                      placeholder="Комментарий (необязательно)"
+                      className="flex-1 rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-slate-900 dark:text-slate-100"
+                    />
+                    <button
+                      type="submit"
+                      className="flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{editingProfId ? 'Обновить' : 'Добавить'}</span>
+                    </button>
+                  </div>
+                </form>
+
+                <div className="space-y-1.5">
+                  {profiles.length === 0 ? (
+                    <div className="py-6 text-center text-slate-500">Профилей пока нет</div>
+                  ) : (
+                    profiles.map((p) => (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                            <span>{p.name}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-400">
+                              {p.sourceType === 'vaultwarden' ? 'Vaultwarden' : p.authType}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {p.username ? `Пользователь: ${p.username}` : 'Пользователь из подключения / записи'}
+                            {p.comment ? ` • ${p.comment}` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={() => startEditProfile(p)}
+                            className="px-2 py-1 rounded-lg text-blue-400 hover:bg-blue-500/15"
+                          >
+                            Изменить
+                          </button>
+                          <button
+                            onClick={() => void handleDeleteProfile(p)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/15"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {tab === 'vaultwarden' && (
+              <div className="space-y-4">
+                {vwStatus.configured && (
+                  <div
+                    className={`rounded-xl border p-3.5 flex items-center justify-between gap-3 ${
+                      vwStatus.connected
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>
+                          {vwStatus.connected
+                            ? `Подключено • загружено записей: ${vwStatus.itemCount}`
+                            : 'Настроено, но не синхронизировано'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] opacity-80 truncate mt-0.5">
+                        {vwStatus.serverUrl} {vwStatus.email ? `(${vwStatus.email})` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={vwLoading}
+                        onClick={() => void handleSyncVW()}
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${vwLoading ? 'animate-spin' : ''}`} />
+                        <span>Обновить</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDisconnectVW()}
+                        className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400"
+                        title="Отключить Vaultwarden"
+                      >
+                        <Unplug className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <form onSubmit={handleConnectVW} className="space-y-3">
+                  <div>
+                    <label className="block font-medium text-slate-500 mb-1">
+                      URL сервера Vaultwarden / Bitwarden *
+                    </label>
+                    <input
+                      type="url"
+                      value={vwUrl}
+                      onChange={(e) => setVwUrl(e.target.value)}
+                      placeholder="https://vault.example.ru"
+                      className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 font-mono text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-medium text-slate-500 mb-1">Способ авторизации</label>
+                      <select
+                        value={vwMode}
+                        onChange={(e) => setVwMode(e.target.value as 'api_key' | 'password')}
+                        className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
+                      >
+                        <option value="api_key">API-ключ (Client ID + Secret, с 2FA)</option>
+                        <option value="password">Email + Мастер-пароль</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-500 mb-1">Email аккаунта *</label>
+                      <input
+                        type="email"
+                        value={vwEmail}
+                        onChange={(e) => setVwEmail(e.target.value)}
+                        placeholder="user@example.ru"
+                        className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                  </div>
+
+                  {vwMode === 'api_key' && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-medium text-slate-500 mb-1">Client ID</label>
+                        <input
+                          type="text"
+                          value={vwClientId}
+                          onChange={(e) => setVwClientId(e.target.value)}
+                          placeholder={vwStatus.configured ? 'user.xxxx (оставьте пустым, чтобы не менять)' : 'user.xxxxxxxx-xxxx-...'}
+                          className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 font-mono text-slate-900 dark:text-slate-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-medium text-slate-500 mb-1">Client Secret</label>
+                        <input
+                          type="password"
+                          value={vwClientSecret}
+                          onChange={(e) => setVwClientSecret(e.target.value)}
+                          placeholder={vwStatus.configured ? '•••••••• (сохранено)' : 'Client Secret'}
+                          className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 font-mono text-slate-900 dark:text-slate-100"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-medium text-slate-500 mb-1">
+                        Мастер-пароль Vaultwarden *
+                      </label>
+                      <input
+                        type="password"
+                        value={vwMasterPass}
+                        onChange={(e) => setVwMasterPass(e.target.value)}
+                        placeholder={vwStatus.configured ? '•••••••• (сохранено в сейфе Termik)' : 'Для локальной расшифровки сейфа'}
+                        className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                    {vwMode === 'password' && (
+                      <div>
+                        <label className="block font-medium text-slate-500 mb-1">
+                          Код 2FA TOTP (если включён)
+                        </label>
+                        <input
+                          type="text"
+                          value={vwTotp}
+                          onChange={(e) => setVwTotp(e.target.value)}
+                          placeholder="123456"
+                          className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 font-mono text-slate-900 dark:text-slate-100"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <label className="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={vwSkipTls}
+                      onChange={(e) => setVwSkipTls(e.target.checked)}
+                    />
+                    <span>Разрешать самоподписанный TLS-сертификат сервера Vaultwarden</span>
+                  </label>
+
+                  <div className="text-[11px] text-slate-500 leading-relaxed">
+                    Сейф расшифровывается локально на вашем ПК (PBKDF2 / Argon2id + AES-256-CBC + HMAC-SHA256) и хранится только в оперативной памяти до блокировки Termik. Поддерживаются логины, пароли, SSH-ключи и кастомные поля (<code className="text-slate-400">ssh_key</code>, <code className="text-slate-400">passphrase</code>).
+                  </div>
+
+                  {vwError && (
+                    <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-3 py-2 text-red-400">
+                      {vwError}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={vwLoading}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium"
+                  >
+                    {vwLoading ? 'Синхронизация...' : 'Подключить и синхронизировать'}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {tab === 'knownHosts' && (
+              <div className="space-y-2">
+                <p className="text-slate-500">
+                  Сохранённые отпечатки ключей SSH-серверов. Если сервер был переустановлен, удалите старую запись.
+                </p>
+                {knownHosts.length === 0 ? (
+                  <div className="py-10 text-center text-slate-500">
+                    Список известных хостов пуст
+                  </div>
+                ) : (
+                  knownHosts.map((kh) => (
+                    <div
+                      key={kh.hostPort}
+                      className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 px-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                          {kh.hostPort}{' '}
+                          <span className="text-[10px] font-normal text-slate-500">({kh.keyType})</span>
+                        </div>
+                        <div className="font-mono text-[10px] text-slate-400 truncate">
+                          {kh.fingerprint}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => void handleDeleteKnownHost(kh.hostPort)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/15 shrink-0"
+                        title="Удалить ключ хоста"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {tab === 'importExport' && (
+              <div className="space-y-4">
+                {/* Full 1-file Encrypted Portable Backup */}
+                <div className="rounded-xl bg-blue-500/10 border border-blue-500/30 p-4 space-y-3">
+                  <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <Archive className="w-4 h-4 text-blue-400" />
+                    <span>Полный перенос на другой ПК одним файлом (.tmkbackup)</span>
+                  </div>
+                  <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Сохраняет <b>всё</b> в один защищённый файл с проверкой целостности SHA-256: папки, подключения, комментарии, зашифрованные пароли, общие профили, SSH-туннели, сниппеты, настройки Vaultwarden, известные хосты и оформление. Все секреты остаются зашифрованы вашим мастер-паролем.
+                  </p>
+
+                  <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={embedDiskKeys}
+                      onChange={(e) => setEmbedDiskKeys(e.target.checked)}
+                    />
+                    <span>
+                      Вшить файлы SSH-ключей с диска внутрь бэкапа (чтобы на новом ПК всё работало без копирования папки ~/.ssh)
+                    </span>
+                  </label>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      disabled={backupBusy}
+                      onClick={async () => {
+                        setBackupBusy(true);
+                        try {
+                          const res = await backend.createFullBackupDialog(embedDiskKeys);
+                          if (res) {
+                            const extra =
+                              res.manifest.embeddedKeysCount > 0
+                                ? `, вшито SSH-ключей: ${res.manifest.embeddedKeysCount}`
+                                : '';
+                            pushToast(
+                              `Бэкап создан (${res.manifest.connectionsCount} подключений${extra}): ${res.filePath}`,
+                              'success'
+                            );
+                          }
+                        } catch (err) {
+                          pushToast(`Ошибка создания бэкапа: ${err}`, 'error');
+                        } finally {
+                          setBackupBusy(false);
+                        }
+                      }}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium shadow-sm"
+                    >
+                      <Archive className="w-4 h-4" />
+                      <span>Создать полный бэкап (.tmkbackup)</span>
+                    </button>
+
+                    <button
+                      disabled={backupBusy}
+                      onClick={async () => {
+                        try {
+                          const res = await backend.inspectBackupDialog();
+                          if (res) setPendingRestore(res);
+                        } catch (err) {
+                          pushToast(`Ошибка проверки бэкапа: ${err}`, 'error');
+                        }
+                      }}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-medium"
+                    >
+                      <ArchiveRestore className="w-4 h-4 text-blue-400" />
+                      <span>Восстановить из бэкапа...</span>
+                    </button>
+                  </div>
+
+                  {pendingRestore && (
+                    <div className="rounded-xl bg-white dark:bg-surface-900 border border-amber-500/40 p-3.5 space-y-2">
+                      <div className="font-semibold text-amber-400">
+                        Подтверждение восстановления (SHA-256 проверен)
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-0.5">
+                        <div className="truncate font-mono">{pendingRestore.filePath}</div>
+                        <div>
+                          Создан: {new Date(pendingRestore.manifest.createdAt).toLocaleString('ru-RU')} (Termik v{pendingRestore.manifest.appVersion})
+                        </div>
+                        <div>
+                          Подключений: <b>{pendingRestore.manifest.connectionsCount}</b> • Папок:{' '}
+                          <b>{pendingRestore.manifest.foldersCount}</b> • Туннелей:{' '}
+                          <b>{pendingRestore.manifest.tunnelsCount}</b> • Профилей:{' '}
+                          <b>{pendingRestore.manifest.profilesCount}</b> • Сниппетов:{' '}
+                          <b>{pendingRestore.manifest.snippetsCount}</b>
+                          {pendingRestore.manifest.embeddedKeysCount > 0 && (
+                            <>
+                              {' '}
+                              • Вшитых SSH-ключей: <b>{pendingRestore.manifest.embeddedKeysCount}</b>
+                            </>
+                          )}
+                        </div>
+                        <div className="text-amber-300/90 pt-1">
+                          Текущая база будет сохранена в резервную копию <code>termik.db.before-restore</code>, активные сессии будут закрыты, и потребуется ввести мастер-пароль из бэкапа.
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button
+                          onClick={() => setPendingRestore(null)}
+                          className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                        >
+                          Отмена
+                        </button>
+                        <button
+                          disabled={backupBusy}
+                          onClick={async () => {
+                            setBackupBusy(true);
+                            try {
+                              await backend.restoreFullBackup(pendingRestore.filePath);
+                              setPendingRestore(null);
+                              setSettingsOpen(false);
+                              pushToast(
+                                'Бэкап восстановлен! Разблокируйте сейф мастер-паролем из бэкапа.',
+                                'success'
+                              );
+                            } catch (err) {
+                              pushToast(`Ошибка восстановления: ${err}`, 'error');
+                            } finally {
+                              setBackupBusy(false);
+                            }
+                          }}
+                          className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium"
+                        >
+                          Подтвердить восстановление
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+                  <div className="font-semibold text-slate-800 dark:text-slate-100">
+                    Импорт из OpenSSH (~/.ssh/config)
+                  </div>
+                  <p className="text-slate-500">
+                    Переносит блоки Host, HostName, Port, User, пути к ключам IdentityFile и автоматически связывает ProxyJump.
+                  </p>
+                  <button
+                    onClick={async () => {
+                      try {
+                        const res = await backend.importSSHConfigDialog();
+                        if (res) {
+                          await refreshData();
+                          pushToast(
+                            `Импортировано SSH-подключений: ${res.importedCount} (папок: ${res.foldersCount})`,
+                            'success'
+                          );
+                        }
+                      } catch (err) {
+                        pushToast(`Ошибка импорта: ${err}`, 'error');
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium"
+                  >
+                    <FileUp className="w-4 h-4" />
+                    <span>Выбрать файл ~/.ssh/config</span>
+                  </button>
+                </div>
+
+                <div className="rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+                  <div className="font-semibold text-slate-800 dark:text-slate-100">
+                    Импорт из MobaXterm (.mxtsessions)
+                  </div>
+                  <p className="text-slate-500">
+                    Экспортируйте сессии в MobaXterm (ПКМ по дереву сессий → Export sessions to file) и загрузите файл сюда. Поддерживаются SSH, SFTP, FTP, VNC, RDP, Serial и структура вложенных папок.
+                  </p>
+                  <button
+                    onClick={async () => {
+                      try {
+                        const res = await backend.importMobaXtermDialog();
+                        if (res) {
+                          await refreshData();
+                          pushToast(
+                            `Импортировано из MobaXterm: ${res.importedCount} подключений, папок: ${res.foldersCount}`,
+                            'success'
+                          );
+                        }
+                      } catch (err) {
+                        pushToast(`Ошибка импорта MobaXterm: ${err}`, 'error');
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium"
+                  >
+                    <FileUp className="w-4 h-4" />
+                    <span>Выбрать файл .mxtsessions</span>
+                  </button>
+                </div>
+
+                <div className="rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+                  <div className="font-semibold text-slate-800 dark:text-slate-100">
+                    Экспорт структуры в JSON (без паролей)
+                  </div>
+                  <p className="text-slate-500">
+                    Сохраняет папки, подключения с комментариями, туннели и сниппеты в читаемый JSON-файл без открытых паролей и ключей. Для полного бэкапа с зашифрованными секретами достаточно скопировать файл <code className="text-slate-400">data/termik.db</code>.
+                  </p>
+                  <button
+                    onClick={async () => {
+                      try {
+                        const p = await backend.exportStructureDialog();
+                        if (p) {
+                          pushToast(`Экспорт сохранён: ${p}`, 'success');
+                        }
+                      } catch (err) {
+                        pushToast(`Ошибка экспорта: ${err}`, 'error');
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Экспортировать JSON</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

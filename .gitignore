@@ -1,0 +1,27 @@
+# Build artifacts
+/build/bin/
+/.gocache/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Local runtime data, DB & encrypted backups
+/data/
+*.db
+*.db-wal
+*.db-shm
+*.before-restore
+*.restoring
+*.tmkbackup
+
+# Frontend
+/frontend/node_modules/
+/frontend/dist/
+/frontend/wailsjs/
+*.tsbuildinfo
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
