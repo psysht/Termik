@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build (e.g. v0.7.1-beta)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Package & Publish Windows Release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release version
+        id: meta
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ github.event.inputs.tag }}"
+          } else {
+            $tag = "${{ github.ref_name }}"
+          }
+          if (-not $tag.StartsWith("v")) {
+            $tag = "v$tag"
+          }
+          $version = $tag.TrimStart("v")
+          $isPrerelease = $version.Contains("-")
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "prerelease=$($isPrerelease.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Building release: tag=$tag version=$version prerelease=$isPrerelease"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: true
+
+      - name: Ensure Inno Setup 6 is installed
+        run: |
+          $isccPaths = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          )
+          $found = (Get-Command iscc -ErrorAction SilentlyContinue) -or ($isccPaths | Where-Object { Test-Path $_ })
+          if (-not $found) {
+            Write-Host "Installing Inno Setup via Chocolatey..."
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run Go unit tests
+        run: go test -v -count=1 ./internal/...
+
+      - name: Build and package installer + portable zip
+        run: .\scripts\package-release.ps1 -Version "${{ steps.meta.outputs.version }}" -RequireInstaller
+
+      - name: Generate release notes header
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $sums = (Get-Content "dist\SHA256SUMS.txt" -Raw).Trim()
+          $template = @'
+          ## Файлы релиза (__TAG__)
+
+          - **`Termik-__TAG__-windows-amd64-setup.exe`** — установщик для Windows 10/11 (x64): ярлыки в меню «Пуск» и на Рабочем столе, опция автозапуска в системный трей, проверка `WebView2 Runtime`, хранение пользовательской базы и логов в `%APPDATA%\Termik`.
+          - **`Termik-__TAG__-windows-amd64-portable.zip`** — портативная версия без установки: хранит базу `./data/termik.db` и логи `./data/logs/` прямо рядом с `termik.exe`.
+          - **`SHA256SUMS.txt`** — контрольные суммы SHA-256.
+
+          ### SHA-256
+          ```text
+          __SUMS__
+          ```
+          '@
+          $notes = ($template -replace '(?m)^          ', '').Replace('__TAG__', $tag).Replace('__SUMS__', $sums)
+          [System.IO.File]::WriteAllText((Join-Path $PWD "dist\RELEASE_NOTES.md"), $notes, (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Termik ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          body_path: dist/RELEASE_NOTES.md
+          files: |
+            dist/*.exe
+            dist/*.zip
+            dist/SHA256SUMS.txt

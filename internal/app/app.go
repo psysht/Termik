@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -27,7 +29,7 @@ import (
 	"termik/internal/vaultwarden"
 )
 
-const AppVersion = "0.7.0-beta"
+var AppVersion = "0.7.1-beta"
 
 type AppInfo struct {
 	Name       string `json:"name"`
@@ -213,8 +215,7 @@ func (a *App) Startup(ctx context.Context) {
 	// Start Windows System Tray
 	a.sysTray = tray.Start("Termik", tray.Callbacks{
 		OnShow: func() {
-			runtime.WindowShow(ctx)
-			runtime.WindowUnminimise(ctx)
+			a.ShowWindow()
 		},
 		OnLock: func() {
 			a.vault.Lock()
@@ -224,6 +225,21 @@ func (a *App) Startup(ctx context.Context) {
 			runtime.Quit(ctx)
 		},
 	})
+}
+
+// SingleInstanceID returns a deterministic UUID tied to the active database path,
+// preventing duplicate instances on the same vault while allowing separate portable copies.
+func (a *App) SingleInstanceID() string {
+	norm := strings.ToLower(filepath.Clean(a.paths.DBPath))
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("termik:"+norm)).String()
+}
+
+// ShowWindow brings the main Termik window to the foreground (e.g. from tray or second instance launch).
+func (a *App) ShowWindow() {
+	if a.ctx != nil {
+		runtime.WindowShow(a.ctx)
+		runtime.WindowUnminimise(a.ctx)
+	}
 }
 
 func (a *App) BeforeClose(ctx context.Context) bool {

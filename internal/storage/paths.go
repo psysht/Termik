@@ -6,6 +6,10 @@ import (
 	"strings"
 )
 
+// InstalledMarkerFile forces Termik to store user data in %APPDATA%\Termik
+// when present next to termik.exe (created by the Windows installer).
+const InstalledMarkerFile = ".installed"
+
 // Paths describes resolved runtime storage locations for Termik.
 type Paths struct {
 	DataDir    string
@@ -16,28 +20,34 @@ type Paths struct {
 
 // Resolve determines where Termik stores its database and logs.
 // By default it uses ./data next to the executable (or workspace root in dev mode).
-// If that directory is not writable (e.g. C:\Program Files\Termik), it falls back to %APPDATA%\Termik.
+// If the installation marker (.installed / unins000.exe) is present or the directory
+// is not writable (e.g. C:\Program Files\Termik), it uses %APPDATA%\Termik.
 func Resolve() (*Paths, error) {
 	baseDir := resolveBaseDir()
-	portableDir := filepath.Join(baseDir, "data")
-
-	if ensureWritableDir(portableDir) {
-		logsDir := filepath.Join(portableDir, "logs")
-		_ = os.MkdirAll(logsDir, 0o700)
-		return &Paths{
-			DataDir:    portableDir,
-			DBPath:     filepath.Join(portableDir, "termik.db"),
-			LogsDir:    logsDir,
-			IsPortable: true,
-		}, nil
-	}
-
-	// Fallback to user config dir (%APPDATA%\Termik on Windows)
 	cfgDir, err := os.UserConfigDir()
 	if err != nil {
 		cfgDir = os.TempDir()
 	}
-	fallbackDir := filepath.Join(cfgDir, "Termik")
+	return ResolveWithDirs(baseDir, cfgDir)
+}
+
+// ResolveWithDirs resolves storage paths using explicit base and user-config directories.
+func ResolveWithDirs(baseDir, userConfigDir string) (*Paths, error) {
+	if !isInstalledDir(baseDir) {
+		portableDir := filepath.Join(baseDir, "data")
+		if ensureWritableDir(portableDir) {
+			logsDir := filepath.Join(portableDir, "logs")
+			_ = os.MkdirAll(logsDir, 0o700)
+			return &Paths{
+				DataDir:    portableDir,
+				DBPath:     filepath.Join(portableDir, "termik.db"),
+				LogsDir:    logsDir,
+				IsPortable: true,
+			}, nil
+		}
+	}
+
+	fallbackDir := filepath.Join(userConfigDir, "Termik")
 	if err := os.MkdirAll(fallbackDir, 0o700); err != nil {
 		return nil, err
 	}
@@ -50,6 +60,20 @@ func Resolve() (*Paths, error) {
 		LogsDir:    logsDir,
 		IsPortable: false,
 	}, nil
+}
+
+func isInstalledDir(baseDir string) bool {
+	markers := []string{
+		InstalledMarkerFile,
+		"unins000.exe",
+		"uninstall.exe",
+	}
+	for _, name := range markers {
+		if info, err := os.Stat(filepath.Join(baseDir, name)); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 func resolveBaseDir() string {

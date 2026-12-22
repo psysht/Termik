@@ -445,7 +445,7 @@ export const SettingsModal: React.FC = () => {
                   <div className="text-[11px] text-emerald-400">
                     {appInfo?.isPortable
                       ? 'Режим Portable: данные хранятся в папке ./data рядом с программой.'
-                      : 'Системный режим: каталог программы только для чтения, используется AppData.'}
+                      : 'Установленный режим: пользовательские данные и логи хранятся в AppData.'}
                   </div>
                 </div>
 
