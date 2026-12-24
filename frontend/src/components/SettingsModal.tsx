@@ -20,9 +20,10 @@ import {
 } from 'lucide-react';
 import { backend } from '../api/backend';
 import { useTermikStore } from '../store/useTermikStore';
+import { UpdatesPanel } from './UpdatesPanel';
 import type { AppSettings, AuthType, BackupFileResult, CredentialProfile } from '../types/models';
 
-type TabKey = 'general' | 'security' | 'profiles' | 'knownHosts' | 'vaultwarden' | 'importExport';
+type TabKey = 'general' | 'security' | 'profiles' | 'knownHosts' | 'vaultwarden' | 'importExport' | 'updates';
 
 export const SettingsModal: React.FC = () => {
   const {
@@ -294,12 +295,13 @@ export const SettingsModal: React.FC = () => {
               { id: 'vaultwarden' as TabKey, label: 'Vaultwarden API', icon: Cloud },
               { id: 'knownHosts' as TabKey, label: 'Известные хосты', icon: Server },
               { id: 'importExport' as TabKey, label: 'Бэкап и импорт', icon: Archive },
+              { id: 'updates' as TabKey, label: 'Обновления', icon: RefreshCw },
             ].map((item) => {
               const Icon = item.icon;
               return (
                 <button
                   key={item.id}
-                  onClick={() => setTab(item.id)}
+                  onClick={() => { setTab(item.id); setSettingsOpen(true, item.id); }}
                   className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-colors ${
                     tab === item.id
                       ? 'bg-blue-600/20 text-blue-400 font-medium'
@@ -320,6 +322,7 @@ export const SettingsModal: React.FC = () => {
 
           {/* Content */}
           <div className="flex-1 overflow-y-auto p-5 text-xs space-y-4">
+            {tab === 'updates' && <UpdatesPanel />}
             {tab === 'general' && (
               <>
                 <div className="grid grid-cols-2 gap-3">

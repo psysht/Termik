@@ -50,6 +50,8 @@ export const App: React.FC = () => {
     setActiveTransfer,
     setVaultwardenStatus,
     setSearchOpen,
+    setSettingsOpen,
+    pushToast,
     openConnectionModal,
     setSidebarCollapsed,
     setQuickConnectOpen,
@@ -94,6 +96,10 @@ export const App: React.FC = () => {
     const offVW = backend.onEvent<VaultwardenStatus>('vaultwarden:status', (st) => {
       setVaultwardenStatus(st);
     });
+    const offUpdate = backend.onEvent<string>('update:available', (tag) => {
+      pushToast(`Доступна новая версия Termik ${tag}. Откройте настройки обновления.`, 'info');
+    });
+    const offUpdateOpen = backend.onEvent<boolean>('update:open', () => setSettingsOpen(true, 'updates'));
     return () => {
       offLocked();
       offClosed();
@@ -101,8 +107,10 @@ export const App: React.FC = () => {
       offTunnel();
       offTransfer();
       offVW();
+      offUpdate();
+      offUpdateOpen();
     };
-  }, [setVaultStatus, markSessionClosed, setHostKeyPrompt, setTunnelState, setActiveTransfer, setVaultwardenStatus]);
+  }, [setVaultStatus, markSessionClosed, setHostKeyPrompt, setTunnelState, setActiveTransfer, setVaultwardenStatus, setSettingsOpen, pushToast]);
 
   // Global keyboard shortcuts
   useEffect(() => {

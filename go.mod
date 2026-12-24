@@ -10,6 +10,7 @@ require (
 	github.com/wailsapp/wails/v2 v2.9.2
 	go.bug.st/serial v1.6.2
 	golang.org/x/crypto v0.31.0
+	golang.org/x/mod v0.17.0
 	golang.org/x/sys v0.28.0
 	modernc.org/sqlite v1.34.4
 )

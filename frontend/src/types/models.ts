@@ -25,6 +25,15 @@ export interface AppSettings {
   lockTimeoutMin: number;
   sidebarWidth: number;
   minimizeToTray: boolean;
+  autoUpdateCheck: boolean;
+}
+
+export interface UpdateRelease {
+  tag_name: string;
+  html_url: string;
+  body: string;
+  prerelease: boolean;
+  newer: boolean;
 }
 
 export interface VaultStatus {

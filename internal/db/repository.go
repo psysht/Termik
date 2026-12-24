@@ -657,3 +657,20 @@ func (s *Store) SaveAppSettings(settings AppSettings) error {
 	`, string(b), time.Now().UTC())
 	return err
 }
+
+func (s *Store) UpdateLastCheck() (time.Time, error) {
+	var val string
+	err := s.db.QueryRow(`SELECT value_json FROM app_settings WHERE key = 'update_last_check'`).Scan(&val)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Parse(time.RFC3339, val)
+}
+
+func (s *Store) SetUpdateLastCheck(t time.Time) error {
+	_, err := s.db.Exec(`INSERT INTO app_settings (key, value_json, updated_at) VALUES ('update_last_check', ?, ?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at`, t.UTC().Format(time.RFC3339), t.UTC())
+	return err
+}

@@ -1,6 +1,7 @@
 import type {
   AppInfo,
   AppSettings,
+  UpdateRelease,
   BackupFileResult,
   BackupManifest,
   Connection,
@@ -38,6 +39,10 @@ declare global {
           GetAppInfo(): Promise<AppInfo>;
           GetSettings(): Promise<AppSettings>;
           SaveSettings(s: AppSettings): Promise<void>;
+          CheckUpdates(): Promise<UpdateRelease>;
+          InstallUpdate(): Promise<void>;
+          CancelUpdate(): Promise<void>;
+          OpenUpdatesPage(): Promise<void>;
           GetVaultStatus(): Promise<VaultStatus>;
           SetupVault(password: string, lockTimeoutMin: number): Promise<void>;
           UnlockVault(password: string): Promise<void>;
@@ -164,6 +169,10 @@ export const backend = {
   getAppInfo: () => getApp().GetAppInfo(),
   getSettings: () => getApp().GetSettings(),
   saveSettings: (s: AppSettings) => getApp().SaveSettings(s),
+  checkUpdates: () => getApp().CheckUpdates(),
+  installUpdate: () => getApp().InstallUpdate(),
+  cancelUpdate: () => getApp().CancelUpdate(),
+  openUpdatesPage: () => getApp().OpenUpdatesPage(),
 
   getVaultStatus: () => getApp().GetVaultStatus(),
   setupVault: (password: string, lockTimeoutMin: number) => getApp().SetupVault(password, lockTimeoutMin),

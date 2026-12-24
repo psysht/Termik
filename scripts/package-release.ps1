@@ -41,6 +41,7 @@ $PortableStage = Join-Path $DistDir "_portable_stage"
 New-Item -ItemType Directory -Force -Path $PortableStage | Out-Null
 Copy-Item -Path $ExePath -Destination (Join-Path $PortableStage "termik.exe")
 Copy-Item -Path (Join-Path $Root "README.md") -Destination (Join-Path $PortableStage "README.md")
+Copy-Item -Path (Join-Path $Root "LICENSE.txt") -Destination (Join-Path $PortableStage "LICENSE.txt")
 
 $PortableZipName = "Termik-$TagVersion-windows-amd64-portable.zip"
 $PortableZipPath = Join-Path $DistDir $PortableZipName

@@ -3,7 +3,28 @@ package db
 import (
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+func TestUpdateCheckTimePersists(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "settings.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	last, err := store.UpdateLastCheck()
+	if err != nil || !last.IsZero() {
+		t.Fatalf("initial: %v %v", last, err)
+	}
+	want := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err = store.SetUpdateLastCheck(want); err != nil {
+		t.Fatal(err)
+	}
+	last, err = store.UpdateLastCheck()
+	if err != nil || !last.Equal(want) {
+		t.Fatalf("stored: %v %v", last, err)
+	}
+}
 
 func TestFoldersAndConnectionsCRUD(t *testing.T) {
 	store, err := Open(filepath.Join(t.TempDir(), "termik.db"))

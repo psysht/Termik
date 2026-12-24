@@ -39,6 +39,7 @@ UninstallDisplayName=Termik
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+LicenseFile=..\LICENSE.txt
 CloseApplications=force
 
 [Languages]
@@ -51,6 +52,7 @@ Name: "autostart"; Description: "Запускать Termik при входе в 
 [Files]
 Source: "..\build\bin\termik.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [UninstallDelete]
 Type: files; Name: "{app}\.installed"

@@ -59,7 +59,7 @@ interface TermikState {
   notesOpen: boolean;
   searchOpen: boolean;
   settingsOpen: boolean;
-  settingsTab: 'general' | 'security' | 'profiles' | 'knownHosts' | 'vaultwarden' | 'importExport';
+  settingsTab: 'general' | 'security' | 'profiles' | 'knownHosts' | 'vaultwarden' | 'importExport' | 'updates';
   quickConnectOpen: boolean;
 
   connectionModalOpen: boolean;
@@ -108,7 +108,7 @@ interface TermikState {
   setSearchOpen: (v: boolean) => void;
   setSettingsOpen: (
     v: boolean,
-    tab?: 'general' | 'security' | 'profiles' | 'knownHosts' | 'vaultwarden' | 'importExport'
+    tab?: 'general' | 'security' | 'profiles' | 'knownHosts' | 'vaultwarden' | 'importExport' | 'updates'
   ) => void;
   setQuickConnectOpen: (v: boolean) => void;
   setHostKeyPrompt: (p: HostKeyPrompt | null) => void;
@@ -158,6 +158,7 @@ const defaultSettings: AppSettings = {
   lockTimeoutMin: 15,
   sidebarWidth: 292,
   minimizeToTray: true,
+  autoUpdateCheck: false,
 };
 
 function computeResolvedTheme(theme: AppSettings['theme']): 'dark' | 'light' {

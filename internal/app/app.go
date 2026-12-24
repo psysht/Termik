@@ -25,6 +25,7 @@ import (
 	vncproto "termik/internal/protocols/vnc"
 	"termik/internal/storage"
 	"termik/internal/tray"
+	"termik/internal/updater"
 	"termik/internal/vault"
 	"termik/internal/vaultwarden"
 )
@@ -72,22 +73,27 @@ type TerminalClosedEvent struct {
 }
 
 type App struct {
-	ctx       context.Context
-	paths     *storage.Paths
-	store     *db.Store
-	vault     *vault.Vault
-	sshMgr    *sshproto.Manager
-	sftpMgr   *sftpproto.Manager
-	ftpMgr    *ftpproto.Manager
-	tunnelMgr *tunnelproto.Manager
-	serialMgr *serialproto.Manager
-	vncMgr    *vncproto.Manager
-	vwClient  *vaultwarden.Client
-	sessLog    *logging.SessionLogger
-	sysTray    *tray.Tray
-	forceQuit  atomic.Bool
-	scanMu     sync.Mutex
-	scanCancel context.CancelFunc
+	ctx           context.Context
+	paths         *storage.Paths
+	store         *db.Store
+	vault         *vault.Vault
+	sshMgr        *sshproto.Manager
+	sftpMgr       *sftpproto.Manager
+	ftpMgr        *ftpproto.Manager
+	tunnelMgr     *tunnelproto.Manager
+	serialMgr     *serialproto.Manager
+	vncMgr        *vncproto.Manager
+	vwClient      *vaultwarden.Client
+	sessLog       *logging.SessionLogger
+	sysTray       *tray.Tray
+	forceQuit     atomic.Bool
+	scanMu        sync.Mutex
+	scanCancel    context.CancelFunc
+	updateMu      sync.Mutex
+	updatePending *updater.Release
+	updateCancel  context.CancelFunc
+	updateStop    context.CancelFunc
+	updateDone    chan struct{}
 }
 
 func New() (*App, error) {
@@ -224,7 +230,15 @@ func (a *App) Startup(ctx context.Context) {
 			a.forceQuit.Store(true)
 			runtime.Quit(ctx)
 		},
+		OnUpdate: func() {
+			a.ShowWindow()
+			runtime.EventsEmit(ctx, "update:open", true)
+		},
 	})
+	updateCtx, cancel := context.WithCancel(ctx)
+	a.updateStop = cancel
+	a.updateDone = make(chan struct{})
+	go func() { defer close(a.updateDone); a.updateScheduler(updateCtx) }()
 }
 
 // SingleInstanceID returns a deterministic UUID tied to the active database path,
@@ -270,6 +284,11 @@ func (a *App) applyWindowTheme(theme string) {
 }
 
 func (a *App) Shutdown(ctx context.Context) {
+	if a.updateStop != nil {
+		a.updateStop()
+		<-a.updateDone
+	}
+	a.CancelUpdate()
 	a.CancelSubnetScan()
 	if a.sysTray != nil {
 		a.sysTray.Stop()

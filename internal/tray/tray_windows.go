@@ -12,26 +12,30 @@ import (
 )
 
 const (
-	wmDestroy     = 0x0002
-	wmCommand     = 0x0111
-	wmApp         = 0x8000
-	wmTrayIcon    = wmApp + 1
-	wmLButtonUp   = 0x0202
-	wmLButtonDbl  = 0x0203
-	wmRButtonUp   = 0x0205
-	nimAdd        = 0x00000000
-	nimDelete     = 0x00000002
-	nifMessage    = 0x00000001
-	nifIcon       = 0x00000002
-	nifTip        = 0x00000004
-	mfString      = 0x00000000
-	mfSeparator   = 0x00000800
-	tpmBottomAlign = 0x0020
-	tpmLeftAlign   = 0x0000
+	wmDestroy           = 0x0002
+	wmCommand           = 0x0111
+	wmApp               = 0x8000
+	wmTrayIcon          = wmApp + 1
+	wmLButtonUp         = 0x0202
+	wmLButtonDbl        = 0x0203
+	wmRButtonUp         = 0x0205
+	nimAdd              = 0x00000000
+	nimDelete           = 0x00000002
+	nimModify           = 0x00000001
+	nifMessage          = 0x00000001
+	nifIcon             = 0x00000002
+	nifTip              = 0x00000004
+	nifInfo             = 0x00000010
+	ninBalloonUserClick = 0x0405
+	mfString            = 0x00000000
+	mfSeparator         = 0x00000800
+	tpmBottomAlign      = 0x0020
+	tpmLeftAlign        = 0x0000
 
-	cmdShow = 1001
-	cmdLock = 1002
-	cmdQuit = 1003
+	cmdShow   = 1001
+	cmdLock   = 1002
+	cmdQuit   = 1003
+	cmdUpdate = 1004
 )
 
 var (
@@ -39,24 +43,24 @@ var (
 	shell32  = windows.NewLazySystemDLL("shell32.dll")
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 
-	procRegisterClassExW   = user32.NewProc("RegisterClassExW")
-	procCreateWindowExW    = user32.NewProc("CreateWindowExW")
-	procDefWindowProcW     = user32.NewProc("DefWindowProcW")
-	procDestroyWindow      = user32.NewProc("DestroyWindow")
-	procPostQuitMessage    = user32.NewProc("PostQuitMessage")
-	procPostMessageW       = user32.NewProc("PostMessageW")
-	procGetMessageW        = user32.NewProc("GetMessageW")
-	procTranslateMessage   = user32.NewProc("TranslateMessage")
-	procDispatchMessageW   = user32.NewProc("DispatchMessageW")
-	procLoadIconW          = user32.NewProc("LoadIconW")
-	procCreatePopupMenu    = user32.NewProc("CreatePopupMenu")
-	procAppendMenuW        = user32.NewProc("AppendMenuW")
-	procDestroyMenu        = user32.NewProc("DestroyMenu")
-	procTrackPopupMenu     = user32.NewProc("TrackPopupMenu")
-	procSetForegroundWin   = user32.NewProc("SetForegroundWindow")
-	procGetCursorPos       = user32.NewProc("GetCursorPos")
-	procShellNotifyIconW   = shell32.NewProc("Shell_NotifyIconW")
-	procGetModuleHandleW   = kernel32.NewProc("GetModuleHandleW")
+	procRegisterClassExW = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW  = user32.NewProc("CreateWindowExW")
+	procDefWindowProcW   = user32.NewProc("DefWindowProcW")
+	procDestroyWindow    = user32.NewProc("DestroyWindow")
+	procPostQuitMessage  = user32.NewProc("PostQuitMessage")
+	procPostMessageW     = user32.NewProc("PostMessageW")
+	procGetMessageW      = user32.NewProc("GetMessageW")
+	procTranslateMessage = user32.NewProc("TranslateMessage")
+	procDispatchMessageW = user32.NewProc("DispatchMessageW")
+	procLoadIconW        = user32.NewProc("LoadIconW")
+	procCreatePopupMenu  = user32.NewProc("CreatePopupMenu")
+	procAppendMenuW      = user32.NewProc("AppendMenuW")
+	procDestroyMenu      = user32.NewProc("DestroyMenu")
+	procTrackPopupMenu   = user32.NewProc("TrackPopupMenu")
+	procSetForegroundWin = user32.NewProc("SetForegroundWindow")
+	procGetCursorPos     = user32.NewProc("GetCursorPos")
+	procShellNotifyIconW = shell32.NewProc("Shell_NotifyIconW")
+	procGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
 )
 
 type wndClassExW struct {
@@ -106,9 +110,10 @@ type notifyIconDataW struct {
 }
 
 type Callbacks struct {
-	OnShow func()
-	OnLock func()
-	OnQuit func()
+	OnShow   func()
+	OnLock   func()
+	OnQuit   func()
+	OnUpdate func()
 }
 
 type Tray struct {
@@ -143,6 +148,25 @@ func (t *Tray) Stop() {
 			_, _, _ = procPostMessageW.Call(uintptr(hwnd), wmDestroy, 0, 0)
 		}
 	})
+}
+
+func (t *Tray) Notify(title, message string) {
+	t.mu.Lock()
+	hwnd := t.hwnd
+	t.mu.Unlock()
+	if hwnd == 0 {
+		return
+	}
+	var nid notifyIconDataW
+	nid.CbSize = uint32(unsafe.Sizeof(nid))
+	nid.Hwnd = hwnd
+	nid.UID = 1
+	nid.UFlags = nifInfo
+	title16, _ := syscall.UTF16FromString(title)
+	text16, _ := syscall.UTF16FromString(message)
+	copy(nid.SzInfoTitle[:], title16)
+	copy(nid.SzInfo[:], text16)
+	_, _, _ = procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
 }
 
 func (t *Tray) run(tooltip string) {
@@ -222,6 +246,10 @@ func trayWndProc(hwnd windows.Handle, uMsg uint32, wParam, lParam uintptr) uintp
 			if t != nil && t.cb.OnShow != nil {
 				go t.cb.OnShow()
 			}
+		case ninBalloonUserClick:
+			if t != nil && t.cb.OnUpdate != nil {
+				go t.cb.OnUpdate()
+			}
 		case wmRButtonUp:
 			showContextMenu(hwnd)
 		}
@@ -242,6 +270,10 @@ func trayWndProc(hwnd windows.Handle, uMsg uint32, wParam, lParam uintptr) uintp
 			case cmdQuit:
 				if t.cb.OnQuit != nil {
 					go t.cb.OnQuit()
+				}
+			case cmdUpdate:
+				if t.cb.OnUpdate != nil {
+					go t.cb.OnUpdate()
 				}
 			}
 		}
@@ -266,9 +298,11 @@ func showContextMenu(hwnd windows.Handle) {
 	lblShow, _ := syscall.UTF16PtrFromString("Открыть Termik")
 	lblLock, _ := syscall.UTF16PtrFromString("Заблокировать сейф")
 	lblQuit, _ := syscall.UTF16PtrFromString("Выход")
+	lblUpdate, _ := syscall.UTF16PtrFromString("Проверить обновления")
 
 	_, _, _ = procAppendMenuW.Call(menu, mfString, cmdShow, uintptr(unsafe.Pointer(lblShow)))
 	_, _, _ = procAppendMenuW.Call(menu, mfString, cmdLock, uintptr(unsafe.Pointer(lblLock)))
+	_, _, _ = procAppendMenuW.Call(menu, mfString, cmdUpdate, uintptr(unsafe.Pointer(lblUpdate)))
 	_, _, _ = procAppendMenuW.Call(menu, mfSeparator, 0, 0)
 	_, _, _ = procAppendMenuW.Call(menu, mfString, cmdQuit, uintptr(unsafe.Pointer(lblQuit)))
 
