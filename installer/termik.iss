@@ -1,5 +1,5 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "0.7.5-beta"
+  #define MyAppVersion "0.7.6-beta"
 #endif
 
 #ifndef MyAppOutputDir

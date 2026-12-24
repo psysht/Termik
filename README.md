@@ -1,4 +1,4 @@
-# Termik (v0.7.5-beta)
+# Termik (v0.7.6-beta)
 
 Современный лёгкий менеджер удалённых подключений и сетевых сессий с русским интерфейсом для Windows (Wails v2: Go + React + TypeScript + Tailwind + xterm.js + noVNC).
 
