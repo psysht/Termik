@@ -34,3 +34,29 @@ func TestBuildRDPFileWithDPAPI(t *testing.T) {
 		t.Fatal("plaintext password leaked into .rdp file")
 	}
 }
+
+func TestBuildRDPDisplayAudioAndCertificateSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		audio              int
+		ignoreCertificate  bool
+		wantAudio          string
+		wantAuthentication string
+	}{
+		{"local sound and warning", 0, false, "audiomode:i:0", "authentication level:i:2"},
+		{"remote sound and no verification", 1, true, "audiomode:i:1", "authentication level:i:0"},
+		{"no sound", 2, false, "audiomode:i:2", "authentication level:i:2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			content, err := buildRDPFile(Config{FullScreen: false, Width: 1440, Height: 900, UseAllMonitors: true, AudioMode: tc.audio, IgnoreCertWarning: tc.ignoreCertificate}, "example.test:3389")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"screen mode id:i:1", "desktopwidth:i:1440", "desktopheight:i:900", "use multimon:i:1", tc.wantAudio, tc.wantAuthentication} {
+				if !strings.Contains(content, want+"\r\n") {
+					t.Errorf("missing %q", want)
+				}
+			}
+		})
+	}
+}

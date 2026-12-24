@@ -239,7 +239,7 @@ export const SettingsModal: React.FC = () => {
       setVwMasterPass('');
       setVwClientSecret('');
       setVwTotp('');
-      pushToast(`Vaultwarden синхронизирован: загружено записей — ${st.itemCount}`, 'success');
+      pushToast(`Vaultwarden / Bitwarden синхронизирован: загружено записей — ${st.itemCount}`, 'success');
     } catch (err) {
       setVwError(String(err));
     } finally {
@@ -253,7 +253,7 @@ export const SettingsModal: React.FC = () => {
     try {
       const st = await backend.syncVaultwarden();
       await refreshVaultwarden();
-      pushToast(`Сейф Vaultwarden обновлён (${st.itemCount} записей)`, 'success');
+      pushToast(`Сейф Vaultwarden / Bitwarden обновлён (${st.itemCount} записей)`, 'success');
     } catch (err) {
       setVwError(String(err));
     } finally {
@@ -262,7 +262,7 @@ export const SettingsModal: React.FC = () => {
   };
 
   const handleDisconnectVW = async () => {
-    if (!window.confirm('Отключить Vaultwarden и удалить сохранённые настройки подключения?')) return;
+    if (!window.confirm('Отключить Vaultwarden / Bitwarden и удалить сохранённые настройки подключения?')) return;
     await backend.disconnectVaultwarden();
     await refreshVaultwarden();
     setVwUrl('');
@@ -270,7 +270,7 @@ export const SettingsModal: React.FC = () => {
     setVwClientId('');
     setVwClientSecret('');
     setVwMasterPass('');
-    pushToast('Vaultwarden отключён', 'info');
+    pushToast('Vaultwarden / Bitwarden отключён', 'info');
   };
 
   return (
@@ -558,7 +558,7 @@ export const SettingsModal: React.FC = () => {
                       className="rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-slate-100"
                     >
                       <option value="local">Локальный сейф</option>
-                      <option value="vaultwarden">Запись из Vaultwarden</option>
+                      <option value="vaultwarden">Запись из Vaultwarden / Bitwarden</option>
                     </select>
                   </div>
 
@@ -657,7 +657,7 @@ export const SettingsModal: React.FC = () => {
                   ) : (
                     <div className="space-y-2">
                       <VaultItemPicker items={vwItems} value={profVwItemId} onChange={setProfVwItemId} />
-                      {!vwStatus.connected && <p className="text-slate-500">Сначала подключите и синхронизируйте сейф в настройках Vaultwarden API.</p>}
+                      {!vwStatus.connected && <p className="text-slate-500">Сначала подключите и синхронизируйте сейф в настройках Vaultwarden / Bitwarden.</p>}
                     </div>
                   )}
 
@@ -692,7 +692,7 @@ export const SettingsModal: React.FC = () => {
                           <div className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                             <span>{p.name}</span>
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-400">
-                              {p.sourceType === 'vaultwarden' ? 'Vaultwarden' : p.authType}
+                              {p.sourceType === 'vaultwarden' ? 'Vaultwarden / Bitwarden' : p.authType}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">
@@ -758,7 +758,7 @@ export const SettingsModal: React.FC = () => {
                         type="button"
                         onClick={() => void handleDisconnectVW()}
                         className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400"
-                        title="Отключить Vaultwarden"
+                        title="Отключить Vaultwarden / Bitwarden"
                       >
                         <Unplug className="w-3.5 h-3.5" />
                       </button>
@@ -788,7 +788,7 @@ export const SettingsModal: React.FC = () => {
                         onChange={(e) => setVwMode(e.target.value as 'api_key' | 'password')}
                         className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
                       >
-                        <option value="api_key">API-ключ (Client ID + Secret, с 2FA)</option>
+                        <option value="api_key">API-ключ (Client ID + Secret)</option>
                         <option value="password">Email + Мастер-пароль</option>
                       </select>
                     </div>
@@ -864,7 +864,7 @@ export const SettingsModal: React.FC = () => {
                       checked={vwSkipTls}
                       onChange={(e) => setVwSkipTls(e.target.checked)}
                     />
-                    <span>Разрешать самоподписанный TLS-сертификат сервера Vaultwarden</span>
+                    <span>Разрешать самоподписанный TLS-сертификат сервера Vaultwarden / Bitwarden</span>
                   </label>
 
                   <div className="text-[11px] text-slate-500 leading-relaxed">
@@ -934,7 +934,7 @@ export const SettingsModal: React.FC = () => {
                     <span>Полный перенос на другой ПК одним файлом (.tmkbackup)</span>
                   </div>
                   <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Сохраняет <b>всё</b> в один защищённый файл с проверкой целостности SHA-256: папки, подключения, комментарии, зашифрованные пароли, общие профили, SSH-туннели, сниппеты, настройки Vaultwarden, известные хосты и оформление. Все секреты остаются зашифрованы вашим мастер-паролем.
+                    Сохраняет <b>всё</b> в один защищённый файл с проверкой целостности SHA-256: папки, подключения, комментарии, зашифрованные пароли, общие профили, SSH-туннели, сниппеты, настройки Vaultwarden / Bitwarden, известные хосты и оформление. Все секреты остаются зашифрованы вашим мастер-паролем.
                   </p>
 
                   <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">

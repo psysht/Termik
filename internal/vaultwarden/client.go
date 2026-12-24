@@ -207,10 +207,10 @@ type syncResp struct {
 // Sync authenticates against Vaultwarden/Bitwarden, downloads /api/sync, and decrypts items into memory.
 func (c *Client) Sync(ctx context.Context, cfg AuthConfig) (int, error) {
 	if strings.TrimSpace(cfg.ServerURL) == "" {
-		return 0, errors.New("укажите URL сервера Vaultwarden")
+		return 0, errors.New("укажите URL сервера Vaultwarden / Bitwarden")
 	}
 	if strings.TrimSpace(cfg.MasterPassword) == "" {
-		return 0, errors.New("укажите мастер-пароль Vaultwarden для расшифровки сейфа")
+		return 0, errors.New("укажите мастер-пароль Vaultwarden / Bitwarden для расшифровки сейфа")
 	}
 
 	identityBase, apiBase := resolveEndpoints(cfg.ServerURL)
@@ -241,7 +241,7 @@ func (c *Client) Sync(ctx context.Context, cfg AuthConfig) (int, error) {
 	form := url.Values{}
 	if cfg.Mode == "password" {
 		if strings.TrimSpace(cfg.Email) == "" {
-			return 0, errors.New("укажите email аккаунта Vaultwarden")
+			return 0, errors.New("укажите email аккаунта Vaultwarden / Bitwarden")
 		}
 		masterKey, err := DeriveMasterKey(cfg.MasterPassword, cfg.Email, kdfType, kdfIter, kdfMem, kdfPar)
 		if err != nil {
@@ -262,7 +262,7 @@ func (c *Client) Sync(ctx context.Context, cfg AuthConfig) (int, error) {
 		}
 	} else {
 		if strings.TrimSpace(cfg.ClientID) == "" || strings.TrimSpace(cfg.ClientSecret) == "" {
-			return 0, errors.New("укажите Client ID и Client Secret (из Настройки → Безопасность → Ключи API в Vaultwarden)")
+			return 0, errors.New("укажите Client ID и Client Secret (ключи API Vaultwarden / Bitwarden)")
 		}
 		form.Set("grant_type", "client_credentials")
 		form.Set("scope", "api")
@@ -281,8 +281,8 @@ func (c *Client) Sync(ctx context.Context, cfg AuthConfig) (int, error) {
 
 	tokHTTPResp, err := httpClient.Do(tokReq)
 	if err != nil {
-		c.setError(fmt.Sprintf("ошибка сети при подключении к Vaultwarden: %v", err))
-		return 0, fmt.Errorf("ошибка подключения к Vaultwarden: %w", err)
+		c.setError(fmt.Sprintf("ошибка сети при подключении к Vaultwarden / Bitwarden: %v", err))
+		return 0, fmt.Errorf("ошибка подключения к Vaultwarden / Bitwarden: %w", err)
 	}
 	defer tokHTTPResp.Body.Close()
 
@@ -297,7 +297,7 @@ func (c *Client) Sync(ctx context.Context, cfg AuthConfig) (int, error) {
 		if msg == "" {
 			msg = fmt.Sprintf("HTTP %d", tokHTTPResp.StatusCode)
 		}
-		errMsg := fmt.Sprintf("авторизация Vaultwarden отклонена: %s", msg)
+		errMsg := fmt.Sprintf("авторизация Vaultwarden / Bitwarden отклонена: %s", msg)
 		c.setError(errMsg)
 		return 0, errors.New(errMsg)
 	}
@@ -373,12 +373,12 @@ func (c *Client) Sync(ctx context.Context, cfg AuthConfig) (int, error) {
 	}
 	rawSymKey, err := DecryptCipherString(protectedKey, stretched)
 	if err != nil {
-		errMsg := fmt.Sprintf("не удалось расшифровать ключ сейфа Vaultwarden (проверьте мастер-пароль и email): %v", err)
+		errMsg := fmt.Sprintf("не удалось расшифровать ключ сейфа Vaultwarden / Bitwarden (проверьте мастер-пароль и email): %v", err)
 		c.setError(errMsg)
 		return 0, errors.New(errMsg)
 	}
 	if len(rawSymKey) != 64 {
-		return 0, fmt.Errorf("неожиданная длина симметричного ключа Vaultwarden: %d", len(rawSymKey))
+		return 0, fmt.Errorf("неожиданная длина ключа сейфа Vaultwarden / Bitwarden: %d", len(rawSymKey))
 	}
 	vaultKey := SymmetricKey{
 		EncKey: rawSymKey[:32],

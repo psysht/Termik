@@ -3,6 +3,7 @@ import { Eye, EyeOff, FolderOpen, KeyRound, RefreshCw, Star, X } from 'lucide-re
 import { backend } from '../api/backend';
 import { useTermikStore } from '../store/useTermikStore';
 import { VaultItemPicker } from './VaultItemPicker';
+import { RDPSettings } from './RDPSettings';
 import {
   AuthType,
   Connection,
@@ -16,6 +17,12 @@ import {
 } from '../types/models';
 
 const COLOR_SWATCHES = ['', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4'];
+
+const DEFAULT_RDP_CONFIG: RDPConfig = {
+  domain: '', fullScreen: true, width: 1600, height: 900, useAllMonitors: false,
+  redirectClipboard: true, redirectDrives: false, redirectSmartCards: true, redirectUsb: false,
+  ignoreCertWarning: true, audioMode: 0, enableNla: true, gatewayHost: '',
+};
 
 export const ConnectionModal: React.FC = () => {
   const {
@@ -81,21 +88,7 @@ export const ConnectionModal: React.FC = () => {
   });
 
   // RDP settings
-  const [rdpCfg, setRdpCfg] = useState<RDPConfig>({
-    domain: '',
-    fullScreen: true,
-    width: 1600,
-    height: 900,
-    useAllMonitors: false,
-    redirectClipboard: true,
-    redirectDrives: false,
-    redirectSmartCards: true,
-    redirectUsb: false,
-    ignoreCertWarning: true,
-    audioMode: 0,
-    enableNla: true,
-    gatewayHost: '',
-  });
+  const [rdpCfg, setRdpCfg] = useState<RDPConfig>(DEFAULT_RDP_CONFIG);
 
   // WEB settings
   const [webTunnelId, setWebTunnelId] = useState('');
@@ -116,6 +109,7 @@ export const ConnectionModal: React.FC = () => {
     if (!connectionModalOpen) return;
     setError('');
     setShowPass(false);
+    setRdpCfg({ ...DEFAULT_RDP_CONFIG });
 
     if (editingConnection) {
       setName(editingConnection.name);
@@ -699,7 +693,7 @@ export const ConnectionModal: React.FC = () => {
                   >
                     <option value="local">Локальный сейф Termik</option>
                     <option value="profile">Общий профиль учётных данных</option>
-                    <option value="vaultwarden">Vaultwarden API</option>
+                    <option value="vaultwarden">Vaultwarden / Bitwarden</option>
                     <option value="ask">Спрашивать при подключении</option>
                   </select>
                 </div>
@@ -767,7 +761,7 @@ export const ConnectionModal: React.FC = () => {
                             try {
                               await backend.syncVaultwarden();
                               await refreshVaultwarden();
-                              pushToast('Vaultwarden синхронизирован', 'success');
+                              pushToast('Vaultwarden / Bitwarden синхронизирован', 'success');
                             } catch (err) {
                               pushToast(String(err), 'error');
                             }
@@ -785,14 +779,14 @@ export const ConnectionModal: React.FC = () => {
                         }}
                         className="text-blue-400 hover:text-blue-300 font-medium"
                       >
-                        Настроить Vaultwarden →
+                        Настроить Vaultwarden / Bitwarden →
                       </button>
                     </div>
                   </div>
 
                   {!vwStatus.configured ? (
                     <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-2.5 text-amber-300">
-                      Сначала подключите сервер Vaultwarden в Настройках → Vaultwarden API.
+                      Сначала подключите сервер в Настройках → Vaultwarden / Bitwarden.
                     </div>
                   ) : (
                     <>
@@ -945,138 +939,7 @@ export const ConnectionModal: React.FC = () => {
             </div>
           )}
 
-          {/* RDP Options */}
-          {protocol === 'rdp' && (
-            <div className="rounded-xl bg-slate-50 dark:bg-surface-900/80 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
-              <div className="font-semibold text-slate-700 dark:text-slate-200">
-                Параметры RDP (mstsc.exe)
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-500 mb-1">Домен (необязательно)</label>
-                  <input
-                    type="text"
-                    value={rdpCfg.domain}
-                    onChange={(e) => setRdpCfg({ ...rdpCfg, domain: e.target.value })}
-                    placeholder="CORP"
-                    className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 font-mono text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-500 mb-1">RD Gateway (необязательно)</label>
-                  <input
-                    type="text"
-                    value={rdpCfg.gatewayHost}
-                    onChange={(e) => setRdpCfg({ ...rdpCfg, gatewayHost: e.target.value })}
-                    placeholder="rdgw.example.ru"
-                    className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 font-mono text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5 items-end">
-                <label className="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer pb-1.5">
-                  <input
-                    type="checkbox"
-                    checked={rdpCfg.fullScreen}
-                    onChange={(e) => setRdpCfg({ ...rdpCfg, fullScreen: e.target.checked })}
-                  />
-                  <span>Полный экран</span>
-                </label>
-                {!rdpCfg.fullScreen && (
-                  <>
-                    <div>
-                      <label className="block text-slate-500 mb-1">Ширина</label>
-                      <input
-                        type="number"
-                        value={rdpCfg.width}
-                        onChange={(e) => setRdpCfg({ ...rdpCfg, width: Number(e.target.value) })}
-                        className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 font-mono text-slate-900 dark:text-slate-100"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-500 mb-1">Высота</label>
-                      <input
-                        type="number"
-                        value={rdpCfg.height}
-                        onChange={(e) => setRdpCfg({ ...rdpCfg, height: Number(e.target.value) })}
-                        className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 font-mono text-slate-900 dark:text-slate-100"
-                      />
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={rdpCfg.redirectClipboard}
-                    onChange={(e) =>
-                      setRdpCfg({ ...rdpCfg, redirectClipboard: e.target.checked })
-                    }
-                  />
-                  <span>Общий буфер обмена</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={rdpCfg.redirectDrives}
-                    onChange={(e) =>
-                      setRdpCfg({ ...rdpCfg, redirectDrives: e.target.checked })
-                    }
-                  />
-                  <span>Проброс локальных дисков</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={rdpCfg.redirectSmartCards}
-                    onChange={(e) =>
-                      setRdpCfg({ ...rdpCfg, redirectSmartCards: e.target.checked })
-                    }
-                  />
-                  <span>Проброс смарт-карт / USB-токенов (Рутокен, JaCarta, ЭЦП)</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={rdpCfg.redirectUsb}
-                    onChange={(e) => setRdpCfg({ ...rdpCfg, redirectUsb: e.target.checked })}
-                  />
-                  <span>Проброс USB-устройств (RemoteFX)</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={rdpCfg.useAllMonitors}
-                    onChange={(e) =>
-                      setRdpCfg({ ...rdpCfg, useAllMonitors: e.target.checked })
-                    }
-                  />
-                  <span>Все мониторы</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={rdpCfg.enableNla}
-                    onChange={(e) => setRdpCfg({ ...rdpCfg, enableNla: e.target.checked })}
-                  />
-                  <span>Проверка на уровне сети (NLA)</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer col-span-2">
-                  <input
-                    type="checkbox"
-                    checked={rdpCfg.ignoreCertWarning}
-                    onChange={(e) =>
-                      setRdpCfg({ ...rdpCfg, ignoreCertWarning: e.target.checked })
-                    }
-                  />
-                  <span>Не предупреждать о сертификате удалённого компьютера</span>
-                </label>
-              </div>
-            </div>
-          )}
+          {protocol === 'rdp' && <RDPSettings value={rdpCfg} onChange={setRdpCfg} />}
 
           {/* ProxyJump / SSH Tunnel for SSH, SFTP, VNC, RDP */}
           {(protocol === 'ssh' || protocol === 'sftp' || protocol === 'vnc' || protocol === 'rdp') &&

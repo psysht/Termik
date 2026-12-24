@@ -88,11 +88,11 @@ func (a *App) resolveCredentials(conn *db.Connection, overridePassword string) (
 func (a *App) resolveFromVaultwarden(itemID, fallbackUser string) (string, db.AuthType, db.ConnectionSecret, error) {
 	var sec db.ConnectionSecret
 	if itemID == "" {
-		return "", "", sec, errors.New("не выбрана запись Vaultwarden для подключения")
+		return "", "", sec, errors.New("не выбрана запись Vaultwarden / Bitwarden для подключения")
 	}
 	if !a.vwClient.IsConnected() {
 		if _, err := a.SyncVaultwarden(); err != nil {
-			return "", "", sec, fmt.Errorf("Vaultwarden не синхронизирован: %w", err)
+			return "", "", sec, fmt.Errorf("Vaultwarden / Bitwarden не синхронизирован: %w", err)
 		}
 	}
 	item, ok := a.vwClient.GetItem(itemID)
@@ -103,7 +103,7 @@ func (a *App) resolveFromVaultwarden(itemID, fallbackUser string) (string, db.Au
 		}
 	}
 	if !ok {
-		return "", "", sec, errors.New("запись Vaultwarden не найдена (возможно, была удалена или изменена)")
+		return "", "", sec, errors.New("запись Vaultwarden / Bitwarden не найдена (возможно, была удалена или изменена)")
 	}
 
 	user := fallbackUser
@@ -219,7 +219,7 @@ func (a *App) ConnectVaultwarden(req VaultwardenConnectRequest) (vaultwarden.Sta
 		return a.GetVaultwardenStatus(), vault.ErrLocked
 	}
 	if strings.TrimSpace(req.ServerURL) == "" {
-		return a.GetVaultwardenStatus(), errors.New("укажите URL сервера Vaultwarden")
+		return a.GetVaultwardenStatus(), errors.New("укажите URL сервера Vaultwarden / Bitwarden")
 	}
 
 	mode := req.Mode
@@ -308,11 +308,11 @@ func (a *App) SyncVaultwarden() (vaultwarden.Status, error) {
 	}
 	rec, err := a.store.GetVaultwardenConfig()
 	if err != nil {
-		return a.GetVaultwardenStatus(), errors.New("Vaultwarden ещё не настроен")
+		return a.GetVaultwardenStatus(), errors.New("Vaultwarden / Bitwarden ещё не настроен")
 	}
 	raw, err := a.vault.Decrypt(rec.AuthEncrypted)
 	if err != nil {
-		return a.GetVaultwardenStatus(), fmt.Errorf("не удалось расшифровать настройки Vaultwarden: %w", err)
+		return a.GetVaultwardenStatus(), fmt.Errorf("не удалось расшифровать настройки Vaultwarden / Bitwarden: %w", err)
 	}
 	var authCfg vaultwarden.AuthConfig
 	if err := json.Unmarshal(raw, &authCfg); err != nil {

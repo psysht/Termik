@@ -64,11 +64,11 @@ export const StatusBar: React.FC = () => {
             className={`flex items-center gap-1 hover:text-blue-400 transition-colors ${
               vwStatus.connected ? 'text-emerald-400' : 'text-amber-400'
             }`}
-            title="Настройки Vaultwarden API"
+            title="Настройки Vaultwarden / Bitwarden"
           >
             <Cloud className="w-3 h-3" />
             <span>
-              Vaultwarden{vwStatus.connected ? `: ${vwStatus.itemCount}` : ' (не синхр.)'}
+              Vaultwarden / Bitwarden{vwStatus.connected ? `: ${vwStatus.itemCount}` : ' (не синхр.)'}
             </span>
           </button>
         )}
