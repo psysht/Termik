@@ -30,7 +30,7 @@ import (
 	"termik/internal/vaultwarden"
 )
 
-var AppVersion = "0.7.1-beta"
+var AppVersion = "0.7.3-beta"
 
 type AppInfo struct {
 	Name       string `json:"name"`
