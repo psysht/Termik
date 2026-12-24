@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, FolderOpen, KeyRound, RefreshCw, Star, X } from 'lucide-react';
 import { backend } from '../api/backend';
 import { useTermikStore } from '../store/useTermikStore';
+import { VaultItemPicker } from './VaultItemPicker';
 import {
   AuthType,
   Connection,
@@ -44,7 +45,6 @@ export const ConnectionModal: React.FC = () => {
   const [credentialMode, setCredentialMode] = useState<CredentialMode>('local');
   const [credentialProfileId, setCredentialProfileId] = useState('');
   const [vaultwardenItemId, setVaultwardenItemId] = useState('');
-  const [vwSearch, setVwSearch] = useState('');
   const [authType, setAuthType] = useState<AuthType>('password');
   const [password, setPassword] = useState('');
   const [privateKey, setPrivateKey] = useState('');
@@ -127,7 +127,6 @@ export const ConnectionModal: React.FC = () => {
       setCredentialMode(editingConnection.credentialMode || 'local');
       setCredentialProfileId(editingConnection.credentialProfileId || '');
       setVaultwardenItemId(editingConnection.vaultwardenItemId || '');
-      setVwSearch('');
       setAuthType(editingConnection.authType || 'password');
       setJumpConnectionId(editingConnection.jumpConnectionId || '');
       setComment(editingConnection.comment || '');
@@ -187,7 +186,6 @@ export const ConnectionModal: React.FC = () => {
       setCredentialMode('local');
       setCredentialProfileId('');
       setVaultwardenItemId('');
-      setVwSearch('');
       setAuthType('password');
       setJumpConnectionId('');
       setComment('');
@@ -759,7 +757,7 @@ export const ConnectionModal: React.FC = () => {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-slate-500">
-                      Запись Vaultwarden ({vwItems.length} доступно)
+                      Запись Vaultwarden / Bitwarden ({vwItems.length} доступно)
                     </label>
                     <div className="flex items-center gap-2">
                       {vwStatus.configured && (
@@ -798,44 +796,17 @@ export const ConnectionModal: React.FC = () => {
                     </div>
                   ) : (
                     <>
-                      <input
-                        type="text"
-                        value={vwSearch}
-                        onChange={(e) => setVwSearch(e.target.value)}
-                        placeholder="Фильтр записей Vaultwarden..."
-                        className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-slate-100"
-                      />
-                      <select
+                      <VaultItemPicker
+                        items={vwItems}
                         value={vaultwardenItemId}
-                        onChange={(e) => {
-                          const id = e.target.value;
+                        onChange={(id) => {
                           setVaultwardenItemId(id);
                           const chosen = vwItems.find((i) => i.id === id);
                           if (chosen && chosen.username && (!username || username === 'root')) {
                             setUsername(chosen.username);
                           }
                         }}
-                        className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-2 text-slate-900 dark:text-slate-100"
-                      >
-                        <option value="">Выберите запись Vaultwarden...</option>
-                        {vwItems
-                          .filter((it) => {
-                            const q = vwSearch.trim().toLowerCase();
-                            if (!q) return true;
-                            return (
-                              it.name.toLowerCase().includes(q) ||
-                              it.username.toLowerCase().includes(q) ||
-                              it.uri.toLowerCase().includes(q)
-                            );
-                          })
-                          .map((it) => (
-                            <option key={it.id} value={it.id}>
-                              {it.name}
-                              {it.username ? ` (${it.username})` : ''}
-                              {it.hasSshKey ? ' [SSH-ключ]' : it.hasPassword ? ' [Пароль]' : ''}
-                            </option>
-                          ))}
-                      </select>
+                      />
                     </>
                   )}
                 </div>

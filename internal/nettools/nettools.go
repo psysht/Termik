@@ -524,8 +524,12 @@ func LookupDNS(ctx context.Context, query string) (*DNSResult, error) {
 	go func() {
 		defer wg.Done()
 		if cname, err := net.DefaultResolver.LookupCNAME(rCtx, q); err == nil {
+			canonical := strings.TrimSuffix(cname, ".")
+			if strings.EqualFold(canonical, strings.TrimSuffix(q, ".")) {
+				return
+			}
 			mu.Lock()
-			res.CNAME = strings.TrimSuffix(cname, ".")
+			res.CNAME = canonical
 			mu.Unlock()
 		}
 	}()

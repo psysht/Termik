@@ -3,6 +3,10 @@ package vaultwarden
 import (
 	"context"
 	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -38,6 +42,29 @@ func TestVaultwardenCryptoAndSyncEndToEnd(t *testing.T) {
 	encURI, _ := EncryptCipherStringType2([]byte("ssh://10.0.0.5"), vaultKey)
 	encFieldName, _ := EncryptCipherStringType2([]byte("passphrase"), vaultKey)
 	encFieldVal, _ := EncryptCipherStringType2([]byte("key-pass-99"), vaultKey)
+	orgRaw := make([]byte, 64)
+	if _, err := rand.Read(orgRaw); err != nil {
+		t.Fatal(err)
+	}
+	orgKey := SymmetricKey{EncKey: orgRaw[:32], MacKey: orgRaw[32:]}
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	privateDER, err := x509.MarshalPKCS8PrivateKey(privateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	protectedPrivate, err := EncryptCipherStringType2(privateDER, vaultKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orgCipher, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, &privateKey.PublicKey, orgRaw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encOrgItem, _ := EncryptCipherStringType2([]byte("Общий сервер"), orgKey)
+	encCollection, _ := EncryptCipherStringType2([]byte("Продакшн"), orgKey)
 
 	// Start mock Vaultwarden HTTP server
 	mux := http.NewServeMux()
@@ -70,10 +97,14 @@ func TestVaultwardenCryptoAndSyncEndToEnd(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"profile": map[string]any{
-				"email": email,
-				"key":   protectedKey,
+				"email":         email,
+				"key":           protectedKey,
+				"privateKey":    protectedPrivate,
+				"organizations": []any{map[string]any{"id": "org-1", "name": "Компания", "key": "3." + base64.StdEncoding.EncodeToString(orgCipher)}},
 			},
+			"collections": []any{map[string]any{"id": "collection-1", "organizationId": "org-1", "name": encCollection}},
 			"ciphers": []any{
+				map[string]any{"id": "org-item", "type": 1, "name": encOrgItem, "organizationId": "org-1", "collectionIds": []string{"collection-1"}},
 				map[string]any{
 					"id":   "item-123",
 					"type": 1,
@@ -106,8 +137,12 @@ func TestVaultwardenCryptoAndSyncEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sync failed: %v", err)
 	}
-	if count != 1 {
-		t.Fatalf("expected 1 item, got %d", count)
+	if count != 2 {
+		t.Fatalf("expected 2 items, got %d", count)
+	}
+	orgItem, ok := client.GetItem("org-item")
+	if !ok || orgItem.OrganizationName != "Компания" || len(orgItem.Collections) != 1 || orgItem.Collections[0].Name != "Продакшн" {
+		t.Fatalf("organization metadata not decoded: %+v", orgItem.ItemSummary)
 	}
 
 	item, ok := client.GetItem("item-123")

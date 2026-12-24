@@ -32,13 +32,21 @@ type AuthConfig struct {
 
 // ItemSummary is safe to send to frontend for selecting a Vaultwarden entry.
 type ItemSummary struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Username    string `json:"username"`
-	URI         string `json:"uri"`
-	ItemType    int    `json:"itemType"` // 1=Login, 2=Note, 5=SSH Key
-	HasPassword bool   `json:"hasPassword"`
-	HasSSHKey   bool   `json:"hasSshKey"`
+	ID               string              `json:"id"`
+	Name             string              `json:"name"`
+	Username         string              `json:"username"`
+	URI              string              `json:"uri"`
+	ItemType         int                 `json:"itemType"` // 1=Login, 2=Note, 5=SSH Key
+	HasPassword      bool                `json:"hasPassword"`
+	HasSSHKey        bool                `json:"hasSshKey"`
+	OrganizationID   string              `json:"organizationId"`
+	OrganizationName string              `json:"organizationName"`
+	Collections      []CollectionSummary `json:"collections"`
+}
+
+type CollectionSummary struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // DecryptedItem stays strictly in Go memory and is never persisted to disk.
@@ -158,17 +166,24 @@ type syncResp struct {
 		Key           string `json:"key"`
 		PrivateKey    string `json:"privateKey"`
 		Organizations []struct {
-			ID  string `json:"id"`
-			Key string `json:"key"`
+			ID   string `json:"id"`
+			Name string `json:"name"`
+			Key  string `json:"key"`
 		} `json:"organizations"`
 	} `json:"profile"`
+	Collections []struct {
+		ID             string `json:"id"`
+		OrganizationID string `json:"organizationId"`
+		Name           string `json:"name"`
+	} `json:"collections"`
 	Ciphers []struct {
-		ID             string  `json:"id"`
-		OrganizationID string  `json:"organizationId"`
-		Type           int     `json:"type"`
-		Name           string  `json:"name"`
-		Notes          string  `json:"notes"`
-		DeletedDate    *string `json:"deletedDate"`
+		ID             string   `json:"id"`
+		OrganizationID string   `json:"organizationId"`
+		CollectionIDs  []string `json:"collectionIds"`
+		Type           int      `json:"type"`
+		Name           string   `json:"name"`
+		Notes          string   `json:"notes"`
+		DeletedDate    *string  `json:"deletedDate"`
 		Login          *struct {
 			Username string `json:"username"`
 			Password string `json:"password"`
@@ -386,6 +401,22 @@ func (c *Client) Sync(ctx context.Context, cfg AuthConfig) (int, error) {
 		}
 	}
 
+	orgNames := make(map[string]string, len(sr.Profile.Organizations))
+	for _, org := range sr.Profile.Organizations {
+		orgNames[org.ID] = org.Name
+	}
+	collectionNames := make(map[string]CollectionSummary, len(sr.Collections))
+	for _, collection := range sr.Collections {
+		key, ok := orgKeys[collection.OrganizationID]
+		if !ok {
+			continue
+		}
+		name := DecryptString(collection.Name, key)
+		if name != "" {
+			collectionNames[collection.ID] = CollectionSummary{ID: collection.ID, Name: name}
+		}
+	}
+
 	// 5. Decrypt ciphers (Login=1, SecureNote=2, SSHKey=5)
 	decrypted := make(map[string]DecryptedItem)
 	for _, cp := range sr.Ciphers {
@@ -408,6 +439,12 @@ func (c *Client) Sync(ctx context.Context, cfg AuthConfig) (int, error) {
 		name := DecryptString(cp.Name, itemKey)
 		if name == "" {
 			continue
+		}
+		collections := make([]CollectionSummary, 0, len(cp.CollectionIDs))
+		for _, id := range cp.CollectionIDs {
+			if collection, ok := collectionNames[id]; ok {
+				collections = append(collections, collection)
+			}
 		}
 		notes := DecryptString(cp.Notes, itemKey)
 
@@ -450,13 +487,16 @@ func (c *Client) Sync(ctx context.Context, cfg AuthConfig) (int, error) {
 
 		decrypted[cp.ID] = DecryptedItem{
 			ItemSummary: ItemSummary{
-				ID:          cp.ID,
-				Name:        name,
-				Username:    username,
-				URI:         uri,
-				ItemType:    cp.Type,
-				HasPassword: password != "",
-				HasSSHKey:   privKey != "",
+				ID:               cp.ID,
+				Name:             name,
+				Username:         username,
+				URI:              uri,
+				ItemType:         cp.Type,
+				HasPassword:      password != "",
+				HasSSHKey:        privKey != "",
+				OrganizationID:   cp.OrganizationID,
+				OrganizationName: orgNames[cp.OrganizationID],
+				Collections:      collections,
 			},
 			Password:   password,
 			PrivateKey: privKey,

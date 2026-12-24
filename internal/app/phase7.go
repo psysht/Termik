@@ -159,3 +159,11 @@ func (a *App) LookupDNS(query string) (*nettools.DNSResult, error) {
 	}
 	return nettools.LookupDNS(ctx, query)
 }
+
+func (a *App) LocalDHCPLeases() ([]nettools.DHCPLease, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return nettools.LocalDHCPLeases(ctx)
+}

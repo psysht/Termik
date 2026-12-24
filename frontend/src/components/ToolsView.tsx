@@ -8,6 +8,7 @@ import {
   Power,
   Radar,
   RotateCcw,
+  Router,
   Search,
   Square,
   Trash2,
@@ -15,9 +16,9 @@ import {
 } from 'lucide-react';
 import { backend } from '../api/backend';
 import { useTermikStore } from '../store/useTermikStore';
-import type { DNSResult, Protocol, ScanHost, ScanProgress } from '../types/models';
+import type { DHCPLease, DNSResult, Protocol, ScanHost, ScanProgress } from '../types/models';
 
-type ToolTab = 'ping' | 'scanner' | 'utils';
+type ToolTab = 'ping' | 'scanner' | 'wol' | 'dns' | 'dhcp';
 
 interface MonitoredHost {
   id: string;
@@ -55,6 +56,10 @@ export const ToolsView: React.FC = () => {
   const [newPort, setNewPort] = useState(22);
   const [intervalSec, setIntervalSec] = useState(2);
   const [pingRunning, setPingRunning] = useState(false);
+  const [connectionPickerOpen, setConnectionPickerOpen] = useState(false);
+  const [connectionSearch, setConnectionSearch] = useState('');
+  const [connectionFolder, setConnectionFolder] = useState('');
+  const [selectedConnections, setSelectedConnections] = useState<Set<string>>(new Set());
   const hostsRef = useRef<MonitoredHost[]>([]);
   hostsRef.current = hosts;
 
@@ -72,6 +77,8 @@ export const ToolsView: React.FC = () => {
   const [dnsQuery, setDnsQuery] = useState('');
   const [dnsLoading, setDnsLoading] = useState(false);
   const [dnsResult, setDnsResult] = useState<DNSResult | null>(null);
+  const [dhcpLeases, setDhcpLeases] = useState<DHCPLease[] | null>(null);
+  const [dhcpLoading, setDhcpLoading] = useState(false);
 
   // Multi-Ping loop
   useEffect(() => {
@@ -163,10 +170,15 @@ export const ToolsView: React.FC = () => {
     setNewHost('');
   };
 
-  const importConnectionsToPing = (folderId: string) => {
-    const filtered = connections.filter(
-      (c) => c.protocol !== 'serial' && (!folderId || c.folderId === folderId)
-    );
+  const visibleConnections = connections.filter((c) => {
+    const folder = folders.find((f) => f.id === c.folderId)?.name || '';
+    const q = connectionSearch.trim().toLocaleLowerCase();
+    return c.protocol !== 'serial' && Boolean(c.host.trim()) && (!connectionFolder || c.folderId === connectionFolder) &&
+      [c.name, c.host, folder].some((value) => value.toLocaleLowerCase().includes(q));
+  });
+
+  const importConnectionsToPing = () => {
+    const filtered = connections.filter((c) => selectedConnections.has(c.id) && c.protocol !== 'serial' && c.host.trim());
     if (filtered.length === 0) {
       pushToast('В выбранном источнике нет сетевых подключений', 'info');
       return;
@@ -174,7 +186,13 @@ export const ToolsView: React.FC = () => {
     const existingKeys = new Set(hosts.map((h) => `${h.host}:${h.port}:${h.mode}`));
     const toAdd: MonitoredHost[] = [];
     for (const c of filtered) {
-      const port = c.port || (c.protocol === 'rdp' ? 3389 : c.protocol === 'web' ? 443 : 22);
+      let port = c.port || ({ rdp: 3389, web: 443, vnc: 5900, ftp: 21, ssh: 22, sftp: 22 } as Partial<Record<Protocol, number>>)[c.protocol] || 22;
+      if (c.host.includes('://')) {
+        try {
+          const url = new URL(c.host);
+          port = Number(url.port) || (url.protocol === 'https:' ? 443 : url.protocol === 'http:' ? 80 : port);
+        } catch { /* The backend reports invalid addresses during the check. */ }
+      }
       const key = `${c.host}:${port}:tcp`;
       if (existingKeys.has(key)) continue;
       existingKeys.add(key);
@@ -196,7 +214,11 @@ export const ToolsView: React.FC = () => {
     if (toAdd.length > 0) {
       setHosts((prev) => [...prev, ...toAdd]);
       pushToast(`Добавлено хостов в монитор: ${toAdd.length}`, 'success');
+    } else {
+      pushToast('Выбранные подключения уже добавлены', 'info');
     }
+    setConnectionPickerOpen(false);
+    setSelectedConnections(new Set());
   };
 
   const resetPingStats = () => {
@@ -216,10 +238,12 @@ export const ToolsView: React.FC = () => {
 
   const handleStartScan = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ports = scanPortsText
-      .split(/[,\s]+/)
-      .map((s) => Number(s.trim()))
-      .filter((n) => Number.isInteger(n) && n > 0 && n <= 65535);
+    const tokens = scanPortsText.trim() ? scanPortsText.trim().split(/[,\s]+/) : [];
+    const ports = tokens.map(Number);
+    if (ports.some((n) => !Number.isInteger(n) || n < 1 || n > 65535)) {
+      pushToast('Укажите TCP-порты числами от 1 до 65535 через запятую', 'error');
+      return;
+    }
     setScanResults([]);
     setScanProgress(null);
     setScanning(true);
@@ -249,6 +273,7 @@ export const ToolsView: React.FC = () => {
   const handleLookupDNS = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!dnsQuery.trim()) return;
+    setDnsResult(null);
     setDnsLoading(true);
     try {
       const res = await backend.lookupDNS(dnsQuery.trim());
@@ -258,6 +283,13 @@ export const ToolsView: React.FC = () => {
     } finally {
       setDnsLoading(false);
     }
+  };
+
+  const loadDHCPLeases = async () => {
+    setDhcpLoading(true);
+    try { setDhcpLeases(await backend.localDHCPLeases()); }
+    catch (err) { pushToast(String(err), 'error'); }
+    finally { setDhcpLoading(false); }
   };
 
   const scanPct =
@@ -287,7 +319,9 @@ export const ToolsView: React.FC = () => {
           {[
             { id: 'ping' as ToolTab, label: 'Мульти-пинг', icon: Activity },
             { id: 'scanner' as ToolTab, label: 'Сканер IP и портов', icon: Radar },
-            { id: 'utils' as ToolTab, label: 'Wake-on-LAN и DNS', icon: Globe },
+            { id: 'wol' as ToolTab, label: 'Wake-on-LAN', icon: Power },
+            { id: 'dns' as ToolTab, label: 'DNS', icon: Globe },
+            { id: 'dhcp' as ToolTab, label: 'DHCP', icon: Router },
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -347,23 +381,7 @@ export const ToolsView: React.FC = () => {
             </form>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                defaultValue=""
-                onChange={(e) => {
-                  if (e.target.value === '__all__') importConnectionsToPing('');
-                  else if (e.target.value) importConnectionsToPing(e.target.value);
-                  e.target.value = '';
-                }}
-                className="rounded-xl bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-700 dark:text-slate-200"
-              >
-                <option value="">+ Подтянуть из подключений...</option>
-                <option value="__all__">Все подключения ({connections.length})</option>
-                {folders.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    Папка: {f.name}
-                  </option>
-                ))}
-              </select>
+              <button type="button" onClick={() => setConnectionPickerOpen(true)} className="rounded-xl bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-700 dark:text-slate-200">Выбрать из подключений</button>
 
               <select
                 value={intervalSec}
@@ -413,7 +431,7 @@ export const ToolsView: React.FC = () => {
             {hosts.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center p-8 text-center text-slate-500">
                 <Activity className="w-8 h-8 mb-2 opacity-40" />
-                <div>Добавьте хосты вручную или подтяните папку из подключений, затем нажмите «Старт».</div>
+                <div>Добавьте хосты вручную или выберите их из подключений, затем нажмите «Старт».</div>
               </div>
             ) : (
               <table className="w-full text-left border-collapse">
@@ -556,6 +574,8 @@ export const ToolsView: React.FC = () => {
             )}
           </form>
 
+          <p className="text-slate-500">Проверяются только указанные TCP-порты. Если поле пустое: 22, 80, 443, 3389, 5900, 21. Хосты без ответа на эти порты не отображаются.</p>
+
           {scanProgress && (
             <div className="space-y-1">
               <div className="flex items-center justify-between text-[11px] text-slate-400">
@@ -581,7 +601,7 @@ export const ToolsView: React.FC = () => {
                 <div>
                   {scanning
                     ? 'Идёт сканирование сети...'
-                    : 'Укажите подсеть и нажмите «Сканировать», чтобы найти доступные хосты и открытые порты.'}
+                    : 'Укажите подсеть и порты, чтобы найти хосты с отвечающими TCP-портами.'}
                 </div>
               </div>
             ) : (
@@ -650,13 +670,12 @@ export const ToolsView: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 3: Wake-on-LAN & DNS */}
-      {activeTab === 'utils' && (
-        <div className="flex-1 overflow-y-auto p-6 grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
+      {activeTab === 'wol' && (
+        <div className="flex-1 overflow-y-auto p-6 text-xs">
           {/* Wake-on-LAN */}
           <form
             onSubmit={handleSendWOL}
-            className="rounded-2xl bg-white dark:bg-surface-850 border border-slate-200 dark:border-slate-800 p-5 space-y-3.5 h-fit"
+            className="max-w-2xl rounded-2xl bg-white dark:bg-surface-850 border border-slate-200 dark:border-slate-800 p-5 space-y-3.5 h-fit"
           >
             <div className="flex items-center gap-2 font-semibold text-sm text-slate-900 dark:text-slate-100">
               <Power className="w-4 h-4 text-emerald-400" />
@@ -703,12 +722,17 @@ export const ToolsView: React.FC = () => {
             </button>
           </form>
 
-          {/* DNS Lookup */}
-          <div className="rounded-2xl bg-white dark:bg-surface-850 border border-slate-200 dark:border-slate-800 p-5 space-y-3.5 h-fit">
+        </div>
+      )}
+
+      {activeTab === 'dns' && (
+        <div className="flex-1 overflow-y-auto p-6 text-xs">
+          <div className="max-w-2xl rounded-2xl bg-white dark:bg-surface-850 border border-slate-200 dark:border-slate-800 p-5 space-y-3.5 h-fit">
             <div className="flex items-center gap-2 font-semibold text-sm text-slate-900 dark:text-slate-100">
               <Globe className="w-4 h-4 text-blue-400" />
-              <span>DNS-проверка</span>
+              <span>DNS-запрос</span>
             </div>
+            <p className="text-slate-500">Показывает IP-адреса и DNS-записи домена, либо имя (PTR) по IP-адресу. Используются DNS-настройки этого компьютера.</p>
             <form onSubmit={handleLookupDNS} className="flex gap-2">
               <input
                 type="text"
@@ -729,6 +753,7 @@ export const ToolsView: React.FC = () => {
 
             {dnsResult && (
               <div className="rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-3.5 font-mono text-[11px] space-y-2">
+                {!dnsResult.addresses.length && !dnsResult.cname && !dnsResult.ptr.length && !dnsResult.mx.length && !dnsResult.ns.length && !dnsResult.txt.length && <p className="font-sans text-slate-500">Записи не получены. Проверьте адрес и доступность DNS-сервера.</p>}
                 {dnsResult.addresses.length > 0 && (
                   <div>
                     <span className="text-slate-500">A / AAAA: </span>
@@ -771,6 +796,34 @@ export const ToolsView: React.FC = () => {
                 )}
               </div>
             )}
+          </div>
+        </div>
+      )}
+      {activeTab === 'dhcp' && (
+        <div className="flex-1 overflow-y-auto p-6 text-xs">
+          <div className="max-w-3xl rounded-2xl bg-white dark:bg-surface-850 border border-slate-200 dark:border-slate-800 p-5 space-y-3.5">
+            <h2 className="flex items-center gap-2 font-semibold text-sm text-slate-900 dark:text-slate-100"><Router className="w-4 h-4 text-blue-400" /> DHCP на этом компьютере</h2>
+            <p className="text-slate-500">Показывает сервер, выдавший адрес каждому сетевому адаптеру Windows. Это не поиск всех DHCP-серверов в сети.</p>
+            <button type="button" disabled={dhcpLoading} onClick={() => void loadDHCPLeases()} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium">{dhcpLoading ? 'Получение данных…' : 'Показать DHCP-серверы адаптеров'}</button>
+            {dhcpLeases && (dhcpLeases.length ? <div className="divide-y divide-slate-200 dark:divide-slate-700">{dhcpLeases.map((lease, i) => <div key={`${lease.interface}-${i}`} className="py-3 space-y-1"><p className="font-medium text-slate-900 dark:text-slate-100">{lease.interface}</p><p className="text-slate-500">DHCP-сервер: <span className="font-mono text-slate-800 dark:text-slate-200">{lease.server}</span></p><p className="text-slate-500">Адреса адаптера: <span className="font-mono text-slate-800 dark:text-slate-200">{lease.addresses.join(', ') || '—'}</span></p></div>)}</div> : <p className="text-slate-500">DHCP-серверы для активных адаптеров не указаны.</p>)}
+          </div>
+        </div>
+      )}
+      {connectionPickerOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Выбрать подключения для мульти-пинга">
+          <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-surface-850 border border-slate-200 dark:border-slate-700 p-5 text-xs space-y-3 shadow-xl">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Выбрать подключения для мульти-пинга</h2>
+            <p className="text-slate-500">Выбранные подключения проверяются напрямую по TCP-порту, без SSH-туннеля.</p>
+            <div className="flex gap-2">
+              <input autoFocus type="search" value={connectionSearch} onChange={(e) => setConnectionSearch(e.target.value)} placeholder="Название, адрес или папка" className="flex-1 min-w-0 rounded-lg bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100" />
+              <select value={connectionFolder} onChange={(e) => setConnectionFolder(e.target.value)} className="max-w-48 rounded-lg bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-2 py-2 text-slate-900 dark:text-slate-100"><option value="">Все папки</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+            </div>
+            <div className="flex gap-3 text-blue-500"><button type="button" onClick={() => setSelectedConnections((prev) => new Set([...prev, ...visibleConnections.map((c) => c.id)]))}>Выбрать показанные</button><button type="button" onClick={() => setSelectedConnections(new Set())}>Снять выбор</button></div>
+            <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700 divide-y divide-slate-200 dark:divide-slate-700">
+              {visibleConnections.length === 0 && <p className="p-3 text-slate-500">Подходящих подключений нет.</p>}
+              {visibleConnections.map((c) => <label key={c.id} className="flex items-center gap-3 p-3 text-slate-800 dark:text-slate-100"><input type="checkbox" checked={selectedConnections.has(c.id)} onChange={(e) => setSelectedConnections((prev) => { const next = new Set(prev); if (e.target.checked) next.add(c.id); else next.delete(c.id); return next; })} /><span className="min-w-0"><span className="block font-medium truncate">{c.name}</span><span className="block text-slate-500 truncate">{c.host} · {folders.find((f) => f.id === c.folderId)?.name || 'Без папки'} · {c.protocol.toUpperCase()}</span></span></label>)}
+            </div>
+            <div className="flex items-center justify-between"><span className="text-slate-500">Выбрано: {selectedConnections.size}</span><div className="flex gap-2"><button type="button" onClick={() => setConnectionPickerOpen(false)} className="px-3 py-2 rounded-lg bg-slate-200 dark:bg-slate-700">Отмена</button><button type="button" disabled={selectedConnections.size === 0} onClick={importConnectionsToPing} className="px-3 py-2 rounded-lg bg-blue-600 text-white disabled:opacity-40">Добавить выбранные</button></div></div>
           </div>
         </div>
       )}

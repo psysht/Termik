@@ -230,6 +230,9 @@ export interface VaultwardenItemSummary {
   itemType: number;
   hasPassword: boolean;
   hasSshKey: boolean;
+  organizationId: string;
+  organizationName: string;
+  collections: Array<{ id: string; name: string }>;
 }
 
 export interface Snippet {
@@ -326,6 +329,12 @@ export interface DNSResult {
   ns: string[];
   txt: string[];
   ptr: string[];
+}
+
+export interface DHCPLease {
+  interface: string;
+  server: string;
+  addresses: string[];
 }
 
 export interface FileEntry {

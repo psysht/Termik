@@ -21,6 +21,7 @@ import {
 import { backend } from '../api/backend';
 import { useTermikStore } from '../store/useTermikStore';
 import { UpdatesPanel } from './UpdatesPanel';
+import { VaultItemPicker } from './VaultItemPicker';
 import type { AppSettings, AuthType, BackupFileResult, CredentialProfile } from '../types/models';
 
 type TabKey = 'general' | 'security' | 'profiles' | 'knownHosts' | 'vaultwarden' | 'importExport' | 'updates';
@@ -292,7 +293,7 @@ export const SettingsModal: React.FC = () => {
               { id: 'general' as TabKey, label: 'Интерфейс и терминал', icon: Palette },
               { id: 'security' as TabKey, label: 'Безопасность и база', icon: KeyRound },
               { id: 'profiles' as TabKey, label: 'Учётные профили', icon: Users },
-              { id: 'vaultwarden' as TabKey, label: 'Vaultwarden API', icon: Cloud },
+              { id: 'vaultwarden' as TabKey, label: 'Vaultwarden / Bitwarden', icon: Cloud },
               { id: 'knownHosts' as TabKey, label: 'Известные хосты', icon: Server },
               { id: 'importExport' as TabKey, label: 'Бэкап и импорт', icon: Archive },
               { id: 'updates' as TabKey, label: 'Обновления', icon: RefreshCw },
@@ -654,18 +655,10 @@ export const SettingsModal: React.FC = () => {
                       )}
                     </>
                   ) : (
-                    <select
-                      value={profVwItemId}
-                      onChange={(e) => setProfVwItemId(e.target.value)}
-                      className="w-full rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-slate-100"
-                    >
-                      <option value="">Выберите запись Vaultwarden...</option>
-                      {vwItems.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {it.name} {it.username ? `(${it.username})` : ''}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="space-y-2">
+                      <VaultItemPicker items={vwItems} value={profVwItemId} onChange={setProfVwItemId} />
+                      {!vwStatus.connected && <p className="text-slate-500">Сначала подключите и синхронизируйте сейф в настройках Vaultwarden API.</p>}
+                    </div>
                   )}
 
                   <div className="flex items-center gap-2">
@@ -839,7 +832,7 @@ export const SettingsModal: React.FC = () => {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block font-medium text-slate-500 mb-1">
-                        Мастер-пароль Vaultwarden *
+                        Мастер-пароль сейфа *
                       </label>
                       <input
                         type="password"

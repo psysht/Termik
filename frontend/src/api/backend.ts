@@ -9,6 +9,7 @@ import type {
   ConnectSSHRequest,
   CredentialProfile,
   DNSResult,
+  DHCPLease,
   Folder,
   ImportResult,
   KnownHost,
@@ -147,6 +148,7 @@ declare global {
           CancelSubnetScan(): Promise<void>;
           SendWOL(macAddr: string, broadcastIp: string, port: number): Promise<void>;
           LookupDNS(query: string): Promise<DNSResult>;
+          LocalDHCPLeases(): Promise<DHCPLease[]>;
         };
       };
     };
@@ -308,6 +310,7 @@ export const backend = {
   sendWOL: (macAddr: string, broadcastIp: string, port: number) =>
     getApp().SendWOL(macAddr, broadcastIp, port),
   lookupDNS: (query: string) => getApp().LookupDNS(query),
+  localDHCPLeases: () => getApp().LocalDHCPLeases(),
 
   onEvent<T>(eventName: string, handler: (payload: T) => void): () => void {
     if (!window.runtime?.EventsOn) {
