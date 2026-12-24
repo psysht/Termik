@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,81 @@ import (
 	"testing"
 	"time"
 )
+
+func TestInstalledUpdateHelperLaunchesInstallerAndRestarts(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "проверка's папка")
+	appDir, stage := filepath.Join(root, "Program Files", "Termik"), filepath.Join(root, "stage")
+	if err := os.MkdirAll(appDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(stage, 0700); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(root, "stub.go")
+	stub := `package main
+import ("encoding/json"; "os"; "path/filepath"; "strings")
+func main() {
+  if strings.EqualFold(filepath.Base(os.Args[0]), "setup.exe") {
+    data, _ := json.Marshal(os.Args[1:]); _ = os.WriteFile(os.Getenv("TERMIK_TEST_SETUP_ARGS"), data, 0600)
+  } else { _ = os.WriteFile(os.Getenv("TERMIK_TEST_RESTARTED"), []byte("started"), 0600) }
+}`
+	if err := os.WriteFile(source, []byte(stub), 0600); err != nil {
+		t.Fatal(err)
+	}
+	staged, exe := filepath.Join(stage, "setup.exe"), filepath.Join(appDir, "termik.exe")
+	build := exec.Command("go", "build", "-ldflags", "-H=windowsgui", "-o", staged, source)
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build stub: %v: %s", err, output)
+	}
+	stubBytes, err := os.ReadFile(staged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(exe, stubBytes, 0700); err != nil {
+		t.Fatal(err)
+	}
+	argsPath, restartPath := filepath.Join(root, "setup-args.json"), filepath.Join(root, "restarted.txt")
+	t.Setenv("TERMIK_TEST_SETUP_ARGS", argsPath)
+	t.Setenv("TERMIK_TEST_RESTARTED", restartPath)
+	script := updateScript(2147483647, exe, staged, stage, false, "/CURRENTUSER")
+	// Avoid an interactive error dialog when running unattended tests.
+	script = strings.Replace(script, `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show(('Не удалось установить обновление Termik: ' + $_.Exception.Message),'Termik');`, `throw;`, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if output, err := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput(); err != nil {
+		t.Fatalf("update helper: %v: %s", err, output)
+	}
+	data, err := os.ReadFile(argsPath)
+	if err != nil {
+		t.Fatalf("installer did not start: %v", err)
+	}
+	var args []string
+	if err = json.Unmarshal(data, &args); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=" + appDir} {
+		found := false
+		for _, arg := range args {
+			if arg == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("installer argument %q not found in %q", want, args)
+		}
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(restartPath); err == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if _, err = os.Stat(restartPath); err != nil {
+		t.Fatalf("application did not restart: %v", err)
+	}
+}
 
 func TestPortableUpdateHelper(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "проверка's")

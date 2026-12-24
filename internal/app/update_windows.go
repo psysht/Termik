@@ -44,7 +44,7 @@ func updateScript(pid int, exe, staged, dir string, portable bool, scope string)
 		script += `$backup = $exe + '.update-' + [guid]::NewGuid().ToString('N') + '.old'; Move-Item -LiteralPath $exe -Destination $backup; $copied = $false; try { [System.IO.File]::Copy($stage, $exe, $false); $copied = $true; Start-Process -FilePath $exe } catch { if ($copied) { Remove-Item -LiteralPath $exe -Force }; if (-not (Test-Path -LiteralPath $exe)) { Move-Item -LiteralPath $backup -Destination $exe }; throw }; Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue; `
 	} else {
 		// Keep the existing install mode and directory; UAC can still request consent.
-		script += `$args = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',` + psQuote(scope) + `,('/DIR="' + (Split-Path -LiteralPath $exe -Parent) + '"')); $setup = Start-Process -FilePath $stage -ArgumentList $args -Wait -PassThru; if ($setup.ExitCode -ne 0) { throw ('Код установщика: ' + $setup.ExitCode) }; Start-Process -FilePath $exe; `
+		script += `$args = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',` + psQuote(scope) + `,('/DIR="' + [System.IO.Path]::GetDirectoryName($exe) + '"')); $setup = Start-Process -FilePath $stage -ArgumentList $args -Wait -PassThru; if ($setup.ExitCode -ne 0) { throw ('Код установщика: ' + $setup.ExitCode) }; Start-Process -FilePath $exe; `
 	}
 	script += `Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue } catch { Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show(('Не удалось установить обновление Termik: ' + $_.Exception.Message),'Termik'); if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -ErrorAction SilentlyContinue } }`
 	return script
