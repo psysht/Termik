@@ -2,7 +2,7 @@ export type Protocol = 'ssh' | 'sftp' | 'ftp' | 'vnc' | 'rdp' | 'serial' | 'web'
 
 export type SplitLayout = '1' | '2' | '4';
 
-export type CredentialMode = 'local' | 'profile' | 'vaultwarden' | 'ask';
+export type CredentialMode = 'local' | 'profile' | 'bitwarden' | 'ask';
 
 export type AuthType = 'password' | 'key' | 'key_file';
 
@@ -73,7 +73,7 @@ export interface Connection {
   username: string;
   authType: AuthType;
   hasSecret: boolean;
-  vaultwardenItemId: string;
+  bitwardenItemId: string;
   jumpConnectionId: string;
   comment: string;
   tags: string[];
@@ -185,11 +185,11 @@ export interface RDPConfig {
 export interface CredentialProfile {
   id: string;
   name: string;
-  sourceType: 'local' | 'vaultwarden';
+  sourceType: 'local' | 'bitwarden';
   username: string;
   authType: AuthType;
   hasSecret: boolean;
-  vaultwardenItemId: string;
+  bitwardenItemId: string;
   comment: string;
 }
 
@@ -199,7 +199,7 @@ export interface SaveProfileRequest {
   updateSecret: boolean;
 }
 
-export interface VaultwardenStatus {
+export interface BitwardenStatus {
   configured: boolean;
   connected: boolean;
   serverUrl: string;
@@ -211,7 +211,7 @@ export interface VaultwardenStatus {
   lastError?: string;
 }
 
-export interface VaultwardenConnectRequest {
+export interface BitwardenConnectRequest {
   serverUrl: string;
   mode: 'api_key' | 'password';
   email: string;
@@ -222,7 +222,7 @@ export interface VaultwardenConnectRequest {
   skipTlsVerify: boolean;
 }
 
-export interface VaultwardenItemSummary {
+export interface BitwardenItemSummary {
   id: string;
   name: string;
   username: string;
@@ -260,7 +260,7 @@ export interface BackupManifest {
   profilesCount: number;
   snippetsCount: number;
   knownHostsCount: number;
-  hasVaultwarden: boolean;
+  hasBitwarden: boolean;
   embeddedKeysCount: number;
 }
 

@@ -36,7 +36,7 @@ export const QuickConnectModal: React.FC = () => {
             username: username.trim(),
             authType: 'password',
             hasSecret: true,
-            vaultwardenItemId: '',
+            bitwardenItemId: '',
             jumpConnectionId: '',
             comment,
             tags: [],

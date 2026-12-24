@@ -26,7 +26,7 @@ import type {
   TerminalClosedEvent,
   TransferProgress,
   TunnelRuntimeState,
-  VaultwardenStatus,
+  BitwardenStatus,
 } from './types/models';
 
 export const App: React.FC = () => {
@@ -48,7 +48,7 @@ export const App: React.FC = () => {
     setHostKeyPrompt,
     setTunnelState,
     setActiveTransfer,
-    setVaultwardenStatus,
+    setBitwardenStatus,
     setSearchOpen,
     setSettingsOpen,
     pushToast,
@@ -93,8 +93,8 @@ export const App: React.FC = () => {
     const offTransfer = backend.onEvent<TransferProgress>('transfer:progress', (p) => {
       setActiveTransfer(p.status === 'running' ? p : null);
     });
-    const offVW = backend.onEvent<VaultwardenStatus>('vaultwarden:status', (st) => {
-      setVaultwardenStatus(st);
+    const offBW = backend.onEvent<BitwardenStatus>('bitwarden:status', (st) => {
+      setBitwardenStatus(st);
     });
     const offUpdate = backend.onEvent<string>('update:available', (tag) => {
       pushToast(`Доступна новая версия Termik ${tag}. Откройте настройки обновления.`, 'info');
@@ -106,11 +106,11 @@ export const App: React.FC = () => {
       offHostKey();
       offTunnel();
       offTransfer();
-      offVW();
+      offBW();
       offUpdate();
       offUpdateOpen();
     };
-  }, [setVaultStatus, markSessionClosed, setHostKeyPrompt, setTunnelState, setActiveTransfer, setVaultwardenStatus, setSettingsOpen, pushToast]);
+  }, [setVaultStatus, markSessionClosed, setHostKeyPrompt, setTunnelState, setActiveTransfer, setBitwardenStatus, setSettingsOpen, pushToast]);
 
   // Global keyboard shortcuts
   useEffect(() => {

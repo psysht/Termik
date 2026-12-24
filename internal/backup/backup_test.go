@@ -1,6 +1,8 @@
 package backup
 
 import (
+	"archive/zip"
+	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,6 +11,133 @@ import (
 	"termik/internal/db"
 	"termik/internal/vault"
 )
+
+func TestInspectLegacyManifest(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.tmkbackup")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := zip.NewWriter(f)
+	manifest, err := w.Create("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = manifest.Write([]byte(`{"format":"termik-backup-v1","hasVaultwarden":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	dbFile, err := w.Create("termik.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = dbFile.Write([]byte("fixture")); err != nil {
+		t.Fatal(err)
+	}
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Inspect(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.HasBitwarden {
+		t.Fatal("legacy manager flag lost")
+	}
+}
+
+func TestRestoreLegacyPasswordManagerDatabase(t *testing.T) {
+	dir := t.TempDir()
+	oldPath := filepath.Join(dir, "old.db")
+	store, err := db.Open(oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection := &db.Connection{ID: "conn", Name: "Server", Host: "example.test", Port: 22, Protocol: db.ProtocolSSH, CredentialMode: db.CredentialBitwarden, BitwardenItemID: "item-1", AuthType: db.AuthPassword}
+	if err = store.SaveConnection(connection); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.SaveBitwardenConfig(&db.BitwardenConfigRecord{ServerURL: "https://vault.example.test", Mode: "api_key", AuthEncrypted: []byte{1, 2, 3}}); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := sql.Open("sqlite", oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`UPDATE connections SET credential_mode='vaultwarden'`,
+		`ALTER TABLE connections RENAME COLUMN bitwarden_item_id TO vaultwarden_item_id`,
+		`ALTER TABLE credential_profiles RENAME COLUMN bitwarden_item_id TO vaultwarden_item_id`,
+		`ALTER TABLE bitwarden_config RENAME TO vaultwarden_config`,
+		`DELETE FROM schema_migrations WHERE version=2`,
+	} {
+		if _, err = raw.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	database, err := os.ReadFile(oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "legacy.tmkbackup")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := zip.NewWriter(f)
+	manifest, err := w.Create("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = manifest.Write([]byte(`{"format":"termik-backup-v1","hasVaultwarden":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	entry, err := w.Create("termik.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = entry.Write(database); err != nil {
+		t.Fatal(err)
+	}
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	restoredPath := filepath.Join(dir, "restored.db")
+	result, err := ExtractDB(path, restoredPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.HasBitwarden {
+		t.Fatal("legacy manager flag lost")
+	}
+	restored, err := db.Open(restoredPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	got, err := restored.GetConnection("conn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CredentialMode != db.CredentialBitwarden || got.BitwardenItemID != "item-1" {
+		t.Fatalf("connection not migrated: %+v", got)
+	}
+	cfg, err := restored.GetBitwardenConfig()
+	if err != nil || len(cfg.AuthEncrypted) != 3 {
+		t.Fatalf("manager configuration not preserved: %v", err)
+	}
+}
 
 func TestCreateInspectAndRestoreBackupWithEmbeddedSSHKey(t *testing.T) {
 	tmp := t.TempDir()

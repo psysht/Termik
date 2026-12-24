@@ -18,8 +18,8 @@ import type {
   Tunnel,
   TunnelRuntimeState,
   VaultStatus,
-  VaultwardenItemSummary,
-  VaultwardenStatus,
+  BitwardenItemSummary,
+  BitwardenStatus,
 } from '../types/models';
 
 export interface ToastMessage {
@@ -41,8 +41,8 @@ interface TermikState {
   tunnelStates: Record<string, TunnelRuntimeState>;
   profiles: CredentialProfile[];
   snippets: Snippet[];
-  vwStatus: VaultwardenStatus;
-  vwItems: VaultwardenItemSummary[];
+  bwStatus: BitwardenStatus;
+  bwItems: BitwardenItemSummary[];
   activeTransfer: TransferProgress | null;
 
   tabs: SessionTab[];
@@ -59,7 +59,7 @@ interface TermikState {
   notesOpen: boolean;
   searchOpen: boolean;
   settingsOpen: boolean;
-  settingsTab: 'general' | 'security' | 'profiles' | 'knownHosts' | 'vaultwarden' | 'importExport' | 'updates';
+  settingsTab: 'general' | 'security' | 'profiles' | 'knownHosts' | 'bitwarden' | 'importExport' | 'updates';
   quickConnectOpen: boolean;
 
   connectionModalOpen: boolean;
@@ -108,13 +108,13 @@ interface TermikState {
   setSearchOpen: (v: boolean) => void;
   setSettingsOpen: (
     v: boolean,
-    tab?: 'general' | 'security' | 'profiles' | 'knownHosts' | 'vaultwarden' | 'importExport' | 'updates'
+    tab?: 'general' | 'security' | 'profiles' | 'knownHosts' | 'bitwarden' | 'importExport' | 'updates'
   ) => void;
   setQuickConnectOpen: (v: boolean) => void;
   setHostKeyPrompt: (p: HostKeyPrompt | null) => void;
   setPasswordPromptConnection: (c: Connection | null) => void;
-  setVaultwardenStatus: (st: VaultwardenStatus) => void;
-  refreshVaultwarden: () => Promise<void>;
+  setBitwardenStatus: (st: BitwardenStatus) => void;
+  refreshBitwarden: () => Promise<void>;
 
   pushToast: (text: string, kind?: 'info' | 'success' | 'error') => void;
   dismissToast: (id: string) => void;
@@ -190,7 +190,7 @@ export const useTermikStore = create<TermikState>((set, get) => ({
   tunnelStates: {},
   profiles: [],
   snippets: [],
-  vwStatus: {
+  bwStatus: {
     configured: false,
     connected: false,
     serverUrl: '',
@@ -199,7 +199,7 @@ export const useTermikStore = create<TermikState>((set, get) => ({
     skipTlsVerify: false,
     itemCount: 0,
   },
-  vwItems: [],
+  bwItems: [],
   activeTransfer: null,
 
   tabs: [],
@@ -261,7 +261,7 @@ export const useTermikStore = create<TermikState>((set, get) => ({
 
   refreshData: async () => {
     try {
-      const [folders, connections, knownHosts, tunnels, states, profiles, snippets, vwStatus, vwItems] =
+      const [folders, connections, knownHosts, tunnels, states, profiles, snippets, bwStatus, bwItems] =
         await Promise.all([
           backend.listFolders(),
           backend.listConnections(),
@@ -270,8 +270,8 @@ export const useTermikStore = create<TermikState>((set, get) => ({
           backend.listTunnelStates(),
           backend.listCredentialProfiles(),
           backend.listSnippets(),
-          backend.getVaultwardenStatus(),
-          backend.listVaultwardenItems(),
+          backend.getBitwardenStatus(),
+          backend.listBitwardenItems(),
         ]);
       const stateMap: Record<string, TunnelRuntimeState> = {};
       for (const st of states) {
@@ -285,29 +285,29 @@ export const useTermikStore = create<TermikState>((set, get) => ({
         tunnelStates: stateMap,
         profiles,
         snippets: snippets || [],
-        vwStatus,
-        vwItems: vwItems || [],
+        bwStatus,
+        bwItems: bwItems || [],
       });
     } catch (err) {
       get().pushToast(`Не удалось загрузить данные: ${err}`, 'error');
     }
   },
 
-  refreshVaultwarden: async () => {
+  refreshBitwarden: async () => {
     try {
-      const [vwStatus, vwItems] = await Promise.all([
-        backend.getVaultwardenStatus(),
-        backend.listVaultwardenItems(),
+      const [bwStatus, bwItems] = await Promise.all([
+        backend.getBitwardenStatus(),
+        backend.listBitwardenItems(),
       ]);
-      set({ vwStatus, vwItems: vwItems || [] });
+      set({ bwStatus, bwItems: bwItems || [] });
     } catch {
       // ignore
     }
   },
 
-  setVaultwardenStatus: (st) => {
-    set({ vwStatus: st });
-    void backend.listVaultwardenItems().then((items) => set({ vwItems: items || [] })).catch(() => {});
+  setBitwardenStatus: (st) => {
+    set({ bwStatus: st });
+    void backend.listBitwardenItems().then((items) => set({ bwItems: items || [] })).catch(() => {});
   },
 
   refreshKnownHosts: async () => {

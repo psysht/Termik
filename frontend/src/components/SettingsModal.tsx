@@ -24,7 +24,7 @@ import { UpdatesPanel } from './UpdatesPanel';
 import { VaultItemPicker } from './VaultItemPicker';
 import type { AppSettings, AuthType, BackupFileResult, CredentialProfile } from '../types/models';
 
-type TabKey = 'general' | 'security' | 'profiles' | 'knownHosts' | 'vaultwarden' | 'importExport' | 'updates';
+type TabKey = 'general' | 'security' | 'profiles' | 'knownHosts' | 'bitwarden' | 'importExport' | 'updates';
 
 export const SettingsModal: React.FC = () => {
   const {
@@ -37,11 +37,11 @@ export const SettingsModal: React.FC = () => {
     knownHosts,
     connections,
     profiles,
-    vwStatus,
-    vwItems,
+    bwStatus,
+    bwItems,
     refreshKnownHosts,
     refreshData,
-    refreshVaultwarden,
+    refreshBitwarden,
     pushToast,
   } = useTermikStore();
 
@@ -57,28 +57,28 @@ export const SettingsModal: React.FC = () => {
   // Profile editor state
   const [editingProfId, setEditingProfId] = useState<string | null>(null);
   const [profName, setProfName] = useState('');
-  const [profSource, setProfSource] = useState<'local' | 'vaultwarden'>('local');
+  const [profSource, setProfSource] = useState<'local' | 'bitwarden'>('local');
   const [profUser, setProfUser] = useState('');
   const [profAuthType, setProfAuthType] = useState<AuthType>('password');
   const [profPass, setProfPass] = useState('');
   const [profKeyPath, setProfKeyPath] = useState('');
   const [profKeyText, setProfKeyText] = useState('');
   const [profPassphrase, setProfPassphrase] = useState('');
-  const [profVwItemId, setProfVwItemId] = useState('');
+  const [profBwItemId, setProfBwItemId] = useState('');
   const [profComment, setProfComment] = useState('');
   const [profDirtySecret, setProfDirtySecret] = useState(true);
 
-  // Vaultwarden config form
-  const [vwUrl, setVwUrl] = useState('');
-  const [vwMode, setVwMode] = useState<'api_key' | 'password'>('api_key');
-  const [vwEmail, setVwEmail] = useState('');
-  const [vwClientId, setVwClientId] = useState('');
-  const [vwClientSecret, setVwClientSecret] = useState('');
-  const [vwMasterPass, setVwMasterPass] = useState('');
-  const [vwTotp, setVwTotp] = useState('');
-  const [vwSkipTls, setVwSkipTls] = useState(false);
-  const [vwLoading, setVwLoading] = useState(false);
-  const [vwError, setVwError] = useState('');
+  // Bitwarden config form
+  const [bwUrl, setBwUrl] = useState('');
+  const [bwMode, setBwMode] = useState<'api_key' | 'password'>('api_key');
+  const [bwEmail, setBwEmail] = useState('');
+  const [bwClientId, setBwClientId] = useState('');
+  const [bwClientSecret, setBwClientSecret] = useState('');
+  const [bwMasterPass, setBwMasterPass] = useState('');
+  const [bwTotp, setBwTotp] = useState('');
+  const [bwSkipTls, setBwSkipTls] = useState(false);
+  const [bwLoading, setBwLoading] = useState(false);
+  const [bwError, setBwError] = useState('');
 
   // Full 1-file Backup / Restore
   const [embedDiskKeys, setEmbedDiskKeys] = useState(true);
@@ -94,18 +94,18 @@ export const SettingsModal: React.FC = () => {
       setNewPass('');
       setConfirmPass('');
       setPassMsg('');
-      setVwUrl(vwStatus.serverUrl || '');
-      setVwMode(vwStatus.mode === 'password' ? 'password' : 'api_key');
-      setVwEmail(vwStatus.email || '');
-      setVwSkipTls(Boolean(vwStatus.skipTlsVerify));
-      setVwClientId('');
-      setVwClientSecret('');
-      setVwMasterPass('');
-      setVwTotp('');
-      setVwError('');
+      setBwUrl(bwStatus.serverUrl || '');
+      setBwMode(bwStatus.mode === 'password' ? 'password' : 'api_key');
+      setBwEmail(bwStatus.email || '');
+      setBwSkipTls(Boolean(bwStatus.skipTlsVerify));
+      setBwClientId('');
+      setBwClientSecret('');
+      setBwMasterPass('');
+      setBwTotp('');
+      setBwError('');
       void refreshKnownHosts();
     }
-  }, [settingsOpen, settingsTab, settings, vwStatus, refreshKnownHosts]);
+  }, [settingsOpen, settingsTab, settings, bwStatus, refreshKnownHosts]);
 
   if (!settingsOpen) return null;
 
@@ -157,7 +157,7 @@ export const SettingsModal: React.FC = () => {
     setProfKeyPath('');
     setProfKeyText('');
     setProfPassphrase('');
-    setProfVwItemId('');
+    setProfBwItemId('');
     setProfComment('');
     setProfDirtySecret(true);
   };
@@ -172,7 +172,7 @@ export const SettingsModal: React.FC = () => {
     setProfKeyPath('');
     setProfKeyText('');
     setProfPassphrase('');
-    setProfVwItemId(p.vaultwardenItemId || '');
+    setProfBwItemId(p.bitwardenItemId || '');
     setProfComment(p.comment || '');
     setProfDirtySecret(false);
   };
@@ -192,7 +192,7 @@ export const SettingsModal: React.FC = () => {
           username: profUser.trim(),
           authType: profAuthType,
           hasSecret: false,
-          vaultwardenItemId: profSource === 'vaultwarden' ? profVwItemId : '',
+          bitwardenItemId: profSource === 'bitwarden' ? profBwItemId : '',
           comment: profComment.trim(),
         },
         secret: {
@@ -219,57 +219,57 @@ export const SettingsModal: React.FC = () => {
     pushToast(`Профиль «${p.name}» удалён`, 'info');
   };
 
-  // --- Vaultwarden ---
-  const handleConnectVW = async (e: React.FormEvent) => {
+  // --- Bitwarden ---
+  const handleConnectBW = async (e: React.FormEvent) => {
     e.preventDefault();
-    setVwError('');
-    setVwLoading(true);
+    setBwError('');
+    setBwLoading(true);
     try {
-      const st = await backend.connectVaultwarden({
-        serverUrl: vwUrl.trim(),
-        mode: vwMode,
-        email: vwEmail.trim(),
-        clientId: vwClientId.trim(),
-        clientSecret: vwClientSecret.trim(),
-        masterPassword: vwMasterPass,
-        twoFactorCode: vwTotp.trim(),
-        skipTlsVerify: vwSkipTls,
+      const st = await backend.connectBitwarden({
+        serverUrl: bwUrl.trim(),
+        mode: bwMode,
+        email: bwEmail.trim(),
+        clientId: bwClientId.trim(),
+        clientSecret: bwClientSecret.trim(),
+        masterPassword: bwMasterPass,
+        twoFactorCode: bwTotp.trim(),
+        skipTlsVerify: bwSkipTls,
       });
-      await refreshVaultwarden();
-      setVwMasterPass('');
-      setVwClientSecret('');
-      setVwTotp('');
+      await refreshBitwarden();
+      setBwMasterPass('');
+      setBwClientSecret('');
+      setBwTotp('');
       pushToast(`Vaultwarden / Bitwarden синхронизирован: загружено записей — ${st.itemCount}`, 'success');
     } catch (err) {
-      setVwError(String(err));
+      setBwError(String(err));
     } finally {
-      setVwLoading(false);
+      setBwLoading(false);
     }
   };
 
-  const handleSyncVW = async () => {
-    setVwError('');
-    setVwLoading(true);
+  const handleSyncBW = async () => {
+    setBwError('');
+    setBwLoading(true);
     try {
-      const st = await backend.syncVaultwarden();
-      await refreshVaultwarden();
+      const st = await backend.syncBitwarden();
+      await refreshBitwarden();
       pushToast(`Сейф Vaultwarden / Bitwarden обновлён (${st.itemCount} записей)`, 'success');
     } catch (err) {
-      setVwError(String(err));
+      setBwError(String(err));
     } finally {
-      setVwLoading(false);
+      setBwLoading(false);
     }
   };
 
-  const handleDisconnectVW = async () => {
+  const handleDisconnectBW = async () => {
     if (!window.confirm('Отключить Vaultwarden / Bitwarden и удалить сохранённые настройки подключения?')) return;
-    await backend.disconnectVaultwarden();
-    await refreshVaultwarden();
-    setVwUrl('');
-    setVwEmail('');
-    setVwClientId('');
-    setVwClientSecret('');
-    setVwMasterPass('');
+    await backend.disconnectBitwarden();
+    await refreshBitwarden();
+    setBwUrl('');
+    setBwEmail('');
+    setBwClientId('');
+    setBwClientSecret('');
+    setBwMasterPass('');
     pushToast('Vaultwarden / Bitwarden отключён', 'info');
   };
 
@@ -293,7 +293,7 @@ export const SettingsModal: React.FC = () => {
               { id: 'general' as TabKey, label: 'Интерфейс и терминал', icon: Palette },
               { id: 'security' as TabKey, label: 'Безопасность и база', icon: KeyRound },
               { id: 'profiles' as TabKey, label: 'Учётные профили', icon: Users },
-              { id: 'vaultwarden' as TabKey, label: 'Vaultwarden / Bitwarden', icon: Cloud },
+              { id: 'bitwarden' as TabKey, label: 'Vaultwarden / Bitwarden', icon: Cloud },
               { id: 'knownHosts' as TabKey, label: 'Известные хосты', icon: Server },
               { id: 'importExport' as TabKey, label: 'Бэкап и импорт', icon: Archive },
               { id: 'updates' as TabKey, label: 'Обновления', icon: RefreshCw },
@@ -313,7 +313,7 @@ export const SettingsModal: React.FC = () => {
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  {item.id === 'vaultwarden' && vwStatus.connected && (
+                  {item.id === 'bitwarden' && bwStatus.connected && (
                     <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
                   )}
                 </button>
@@ -554,11 +554,11 @@ export const SettingsModal: React.FC = () => {
                     />
                     <select
                       value={profSource}
-                      onChange={(e) => setProfSource(e.target.value as 'local' | 'vaultwarden')}
+                      onChange={(e) => setProfSource(e.target.value as 'local' | 'bitwarden')}
                       className="rounded-lg bg-white dark:bg-surface-850 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-slate-100"
                     >
                       <option value="local">Локальный сейф</option>
-                      <option value="vaultwarden">Запись из Vaultwarden / Bitwarden</option>
+                      <option value="bitwarden">Запись из Vaultwarden / Bitwarden</option>
                     </select>
                   </div>
 
@@ -656,8 +656,8 @@ export const SettingsModal: React.FC = () => {
                     </>
                   ) : (
                     <div className="space-y-2">
-                      <VaultItemPicker items={vwItems} value={profVwItemId} onChange={setProfVwItemId} />
-                      {!vwStatus.connected && <p className="text-slate-500">Сначала подключите и синхронизируйте сейф в настройках Vaultwarden / Bitwarden.</p>}
+                      <VaultItemPicker items={bwItems} value={profBwItemId} onChange={setProfBwItemId} />
+                      {!bwStatus.connected && <p className="text-slate-500">Сначала подключите и синхронизируйте сейф в настройках Vaultwarden / Bitwarden.</p>}
                     </div>
                   )}
 
@@ -692,7 +692,7 @@ export const SettingsModal: React.FC = () => {
                           <div className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                             <span>{p.name}</span>
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-400">
-                              {p.sourceType === 'vaultwarden' ? 'Vaultwarden / Bitwarden' : p.authType}
+                              {p.sourceType === 'bitwarden' ? 'Vaultwarden / Bitwarden' : p.authType}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">
@@ -721,12 +721,12 @@ export const SettingsModal: React.FC = () => {
               </div>
             )}
 
-            {tab === 'vaultwarden' && (
+            {tab === 'bitwarden' && (
               <div className="space-y-4">
-                {vwStatus.configured && (
+                {bwStatus.configured && (
                   <div
                     className={`rounded-xl border p-3.5 flex items-center justify-between gap-3 ${
-                      vwStatus.connected
+                      bwStatus.connected
                         ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                         : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
                     }`}
@@ -735,28 +735,28 @@ export const SettingsModal: React.FC = () => {
                       <div className="font-semibold flex items-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4 shrink-0" />
                         <span>
-                          {vwStatus.connected
-                            ? `Подключено • загружено записей: ${vwStatus.itemCount}`
+                          {bwStatus.connected
+                            ? `Подключено • загружено записей: ${bwStatus.itemCount}`
                             : 'Настроено, но не синхронизировано'}
                         </span>
                       </div>
                       <div className="text-[11px] opacity-80 truncate mt-0.5">
-                        {vwStatus.serverUrl} {vwStatus.email ? `(${vwStatus.email})` : ''}
+                        {bwStatus.serverUrl} {bwStatus.email ? `(${bwStatus.email})` : ''}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        disabled={vwLoading}
-                        onClick={() => void handleSyncVW()}
+                        disabled={bwLoading}
+                        onClick={() => void handleSyncBW()}
                         className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100"
                       >
-                        <RefreshCw className={`w-3.5 h-3.5 ${vwLoading ? 'animate-spin' : ''}`} />
+                        <RefreshCw className={`w-3.5 h-3.5 ${bwLoading ? 'animate-spin' : ''}`} />
                         <span>Обновить</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDisconnectVW()}
+                        onClick={() => void handleDisconnectBW()}
                         className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400"
                         title="Отключить Vaultwarden / Bitwarden"
                       >
@@ -766,15 +766,15 @@ export const SettingsModal: React.FC = () => {
                   </div>
                 )}
 
-                <form onSubmit={handleConnectVW} className="space-y-3">
+                <form onSubmit={handleConnectBW} className="space-y-3">
                   <div>
                     <label className="block font-medium text-slate-500 mb-1">
                       URL сервера Vaultwarden / Bitwarden *
                     </label>
                     <input
                       type="url"
-                      value={vwUrl}
-                      onChange={(e) => setVwUrl(e.target.value)}
+                      value={bwUrl}
+                      onChange={(e) => setBwUrl(e.target.value)}
                       placeholder="https://vault.example.ru"
                       className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 font-mono text-slate-900 dark:text-slate-100"
                     />
@@ -784,8 +784,8 @@ export const SettingsModal: React.FC = () => {
                     <div>
                       <label className="block font-medium text-slate-500 mb-1">Способ авторизации</label>
                       <select
-                        value={vwMode}
-                        onChange={(e) => setVwMode(e.target.value as 'api_key' | 'password')}
+                        value={bwMode}
+                        onChange={(e) => setBwMode(e.target.value as 'api_key' | 'password')}
                         className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
                       >
                         <option value="api_key">API-ключ (Client ID + Secret)</option>
@@ -796,23 +796,23 @@ export const SettingsModal: React.FC = () => {
                       <label className="block font-medium text-slate-500 mb-1">Email аккаунта *</label>
                       <input
                         type="email"
-                        value={vwEmail}
-                        onChange={(e) => setVwEmail(e.target.value)}
+                        value={bwEmail}
+                        onChange={(e) => setBwEmail(e.target.value)}
                         placeholder="user@example.ru"
                         className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
                       />
                     </div>
                   </div>
 
-                  {vwMode === 'api_key' && (
+                  {bwMode === 'api_key' && (
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block font-medium text-slate-500 mb-1">Client ID</label>
                         <input
                           type="text"
-                          value={vwClientId}
-                          onChange={(e) => setVwClientId(e.target.value)}
-                          placeholder={vwStatus.configured ? 'user.xxxx (оставьте пустым, чтобы не менять)' : 'user.xxxxxxxx-xxxx-...'}
+                          value={bwClientId}
+                          onChange={(e) => setBwClientId(e.target.value)}
+                          placeholder={bwStatus.configured ? 'user.xxxx (оставьте пустым, чтобы не менять)' : 'user.xxxxxxxx-xxxx-...'}
                           className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 font-mono text-slate-900 dark:text-slate-100"
                         />
                       </div>
@@ -820,9 +820,9 @@ export const SettingsModal: React.FC = () => {
                         <label className="block font-medium text-slate-500 mb-1">Client Secret</label>
                         <input
                           type="password"
-                          value={vwClientSecret}
-                          onChange={(e) => setVwClientSecret(e.target.value)}
-                          placeholder={vwStatus.configured ? '•••••••• (сохранено)' : 'Client Secret'}
+                          value={bwClientSecret}
+                          onChange={(e) => setBwClientSecret(e.target.value)}
+                          placeholder={bwStatus.configured ? '•••••••• (сохранено)' : 'Client Secret'}
                           className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 font-mono text-slate-900 dark:text-slate-100"
                         />
                       </div>
@@ -836,21 +836,21 @@ export const SettingsModal: React.FC = () => {
                       </label>
                       <input
                         type="password"
-                        value={vwMasterPass}
-                        onChange={(e) => setVwMasterPass(e.target.value)}
-                        placeholder={vwStatus.configured ? '•••••••• (сохранено в сейфе Termik)' : 'Для локальной расшифровки сейфа'}
+                        value={bwMasterPass}
+                        onChange={(e) => setBwMasterPass(e.target.value)}
+                        placeholder={bwStatus.configured ? '•••••••• (сохранено в сейфе Termik)' : 'Для локальной расшифровки сейфа'}
                         className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-slate-100"
                       />
                     </div>
-                    {vwMode === 'password' && (
+                    {bwMode === 'password' && (
                       <div>
                         <label className="block font-medium text-slate-500 mb-1">
                           Код 2FA TOTP (если включён)
                         </label>
                         <input
                           type="text"
-                          value={vwTotp}
-                          onChange={(e) => setVwTotp(e.target.value)}
+                          value={bwTotp}
+                          onChange={(e) => setBwTotp(e.target.value)}
                           placeholder="123456"
                           className="w-full rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-slate-700 px-3 py-2 font-mono text-slate-900 dark:text-slate-100"
                         />
@@ -861,8 +861,8 @@ export const SettingsModal: React.FC = () => {
                   <label className="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={vwSkipTls}
-                      onChange={(e) => setVwSkipTls(e.target.checked)}
+                      checked={bwSkipTls}
+                      onChange={(e) => setBwSkipTls(e.target.checked)}
                     />
                     <span>Разрешать самоподписанный TLS-сертификат сервера Vaultwarden / Bitwarden</span>
                   </label>
@@ -871,18 +871,18 @@ export const SettingsModal: React.FC = () => {
                     Сейф расшифровывается локально на вашем ПК (PBKDF2 / Argon2id + AES-256-CBC + HMAC-SHA256) и хранится только в оперативной памяти до блокировки Termik. Поддерживаются логины, пароли, SSH-ключи и кастомные поля (<code className="text-slate-400">ssh_key</code>, <code className="text-slate-400">passphrase</code>).
                   </div>
 
-                  {vwError && (
+                  {bwError && (
                     <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-3 py-2 text-red-400">
-                      {vwError}
+                      {bwError}
                     </div>
                   )}
 
                   <button
                     type="submit"
-                    disabled={vwLoading}
+                    disabled={bwLoading}
                     className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium"
                   >
-                    {vwLoading ? 'Синхронизация...' : 'Подключить и синхронизировать'}
+                    {bwLoading ? 'Синхронизация...' : 'Подключить и синхронизировать'}
                   </button>
                 </form>
               </div>

@@ -8,7 +8,7 @@ export const StatusBar: React.FC = () => {
   const {
     appInfo,
     vaultStatus,
-    vwStatus,
+    bwStatus,
     tabs,
     activeTabId,
     tunnelStates,
@@ -58,17 +58,17 @@ export const StatusBar: React.FC = () => {
           <span>Туннелей: {activeTunnels}</span>
         </button>
 
-        {vwStatus.configured && (
+        {bwStatus.configured && (
           <button
-            onClick={() => setSettingsOpen(true, 'vaultwarden')}
+            onClick={() => setSettingsOpen(true, 'bitwarden')}
             className={`flex items-center gap-1 hover:text-blue-400 transition-colors ${
-              vwStatus.connected ? 'text-emerald-400' : 'text-amber-400'
+              bwStatus.connected ? 'text-emerald-400' : 'text-amber-400'
             }`}
             title="Настройки Vaultwarden / Bitwarden"
           >
             <Cloud className="w-3 h-3" />
             <span>
-              Vaultwarden / Bitwarden{vwStatus.connected ? `: ${vwStatus.itemCount}` : ' (не синхр.)'}
+              Vaultwarden / Bitwarden{bwStatus.connected ? `: ${bwStatus.itemCount}` : ' (не синхр.)'}
             </span>
           </button>
         )}

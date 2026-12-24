@@ -1,6 +1,9 @@
 package db
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type Protocol string
 
@@ -19,7 +22,7 @@ type CredentialMode string
 const (
 	CredentialLocal       CredentialMode = "local"
 	CredentialModeProfile CredentialMode = "profile"
-	CredentialVaultwarden CredentialMode = "vaultwarden"
+	CredentialBitwarden   CredentialMode = "bitwarden"
 	CredentialAsk         CredentialMode = "ask"
 )
 
@@ -77,7 +80,7 @@ type Connection struct {
 	AuthType            AuthType       `json:"authType"`
 	SecretEncrypted     []byte         `json:"-"`
 	HasSecret           bool           `json:"hasSecret"`
-	VaultwardenItemID   string         `json:"vaultwardenItemId"`
+	BitwardenItemID     string         `json:"bitwardenItemId"`
 	JumpConnectionID    string         `json:"jumpConnectionId"`
 	Comment             string         `json:"comment"`
 	Tags                []string       `json:"tags"`
@@ -87,6 +90,26 @@ type Connection struct {
 	SortOrder           int            `json:"sortOrder"`
 	CreatedAt           time.Time      `json:"createdAt"`
 	UpdatedAt           time.Time      `json:"updatedAt"`
+}
+
+// UnmarshalJSON accepts exports created before the Bitwarden naming migration.
+func (c *Connection) UnmarshalJSON(data []byte) error {
+	type alias Connection
+	var payload struct {
+		*alias
+		LegacyItemID string `json:"vaultwardenItemId"`
+	}
+	payload.alias = (*alias)(c)
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return err
+	}
+	if c.BitwardenItemID == "" {
+		c.BitwardenItemID = payload.LegacyItemID
+	}
+	if c.CredentialMode == "vaultwarden" {
+		c.CredentialMode = CredentialBitwarden
+	}
+	return nil
 }
 
 type KnownHost struct {
@@ -122,20 +145,20 @@ type Tunnel struct {
 }
 
 type CredentialProfile struct {
-	ID                string    `json:"id"`
-	Name              string    `json:"name"`
-	SourceType        string    `json:"sourceType"` // "local" | "vaultwarden"
-	Username          string    `json:"username"`
-	AuthType          AuthType  `json:"authType"`
-	SecretEncrypted   []byte    `json:"-"`
-	HasSecret         bool      `json:"hasSecret"`
-	VaultwardenItemID string    `json:"vaultwardenItemId"`
-	Comment           string    `json:"comment"`
-	CreatedAt         time.Time `json:"createdAt"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	ID              string    `json:"id"`
+	Name            string    `json:"name"`
+	SourceType      string    `json:"sourceType"` // "local" | "bitwarden"
+	Username        string    `json:"username"`
+	AuthType        AuthType  `json:"authType"`
+	SecretEncrypted []byte    `json:"-"`
+	HasSecret       bool      `json:"hasSecret"`
+	BitwardenItemID string    `json:"bitwardenItemId"`
+	Comment         string    `json:"comment"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
-type VaultwardenConfigRecord struct {
+type BitwardenConfigRecord struct {
 	ServerURL     string     `json:"serverUrl"`
 	Mode          string     `json:"mode"` // "api_key" | "password"
 	AuthEncrypted []byte     `json:"-"`

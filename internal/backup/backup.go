@@ -34,7 +34,7 @@ type Manifest struct {
 	ProfilesCount     int       `json:"profilesCount"`
 	SnippetsCount     int       `json:"snippetsCount"`
 	KnownHostsCount   int       `json:"knownHostsCount"`
-	HasVaultwarden    bool      `json:"hasVaultwarden"`
+	HasBitwarden      bool      `json:"hasBitwarden"`
 	EmbeddedKeysCount int       `json:"embeddedKeysCount"`
 }
 
@@ -165,6 +165,17 @@ func Inspect(backupFile string) (*Manifest, error) {
 	var m Manifest
 	if err := json.Unmarshal(manifestBytes, &m); err != nil {
 		return nil, fmt.Errorf("повреждён manifest.json: %w", err)
+	}
+	// Older backups used a product-specific key. Preserve its meaning on restore.
+	var legacy struct {
+		Old     bool  `json:"hasVaultwarden"`
+		Current *bool `json:"hasBitwarden"`
+	}
+	if err := json.Unmarshal(manifestBytes, &legacy); err != nil {
+		return nil, fmt.Errorf("повреждён manifest.json: %w", err)
+	}
+	if legacy.Current == nil {
+		m.HasBitwarden = legacy.Old
 	}
 	if m.Format != FormatVersion {
 		return nil, fmt.Errorf("неподдерживаемая версия формата бэкапа: %s", m.Format)
@@ -361,7 +372,7 @@ func collectManifest(snapDBPath, appVersion string, embeddedKeys int) (*Manifest
 	profiles, _ := s.ListCredentialProfiles()
 	snippets, _ := s.ListSnippets()
 	hosts, _ := s.ListKnownHosts()
-	_, vwErr := s.GetVaultwardenConfig()
+	_, bwErr := s.GetBitwardenConfig()
 	_ = s.Close()
 	_ = os.Remove(snapDBPath + "-wal")
 	_ = os.Remove(snapDBPath + "-shm")
@@ -376,7 +387,7 @@ func collectManifest(snapDBPath, appVersion string, embeddedKeys int) (*Manifest
 		ProfilesCount:     len(profiles),
 		SnippetsCount:     len(snippets),
 		KnownHostsCount:   len(hosts),
-		HasVaultwarden:    vwErr == nil,
+		HasBitwarden:      bwErr == nil,
 		EmbeddedKeysCount: embeddedKeys,
 	}, nil
 }

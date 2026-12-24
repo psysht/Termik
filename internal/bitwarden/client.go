@@ -1,4 +1,4 @@
-package vaultwarden
+package bitwarden
 
 import (
 	"bytes"
@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// AuthConfig holds encrypted-at-rest Vaultwarden credentials (stored in vaultwarden_config.auth_encrypted).
+// AuthConfig holds encrypted-at-rest Bitwarden credentials (stored in bitwarden_config.auth_encrypted).
 type AuthConfig struct {
 	ServerURL      string `json:"serverUrl"`
 	Mode           string `json:"mode"` // "api_key" | "password"
@@ -30,7 +30,7 @@ type AuthConfig struct {
 	DeviceID       string `json:"deviceId"`
 }
 
-// ItemSummary is safe to send to frontend for selecting a Vaultwarden entry.
+// ItemSummary is safe to send to frontend for selecting a Bitwarden entry.
 type ItemSummary struct {
 	ID               string              `json:"id"`
 	Name             string              `json:"name"`

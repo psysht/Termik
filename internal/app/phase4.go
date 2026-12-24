@@ -10,9 +10,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"termik/internal/bitwarden"
 	"termik/internal/db"
 	"termik/internal/vault"
-	"termik/internal/vaultwarden"
 )
 
 type SaveProfileRequest struct {
@@ -21,7 +21,7 @@ type SaveProfileRequest struct {
 	UpdateSecret bool                 `json:"updateSecret"`
 }
 
-type VaultwardenConnectRequest struct {
+type BitwardenConnectRequest struct {
 	ServerURL      string `json:"serverUrl"`
 	Mode           string `json:"mode"` // "api_key" | "password"
 	Email          string `json:"email"`
@@ -32,7 +32,7 @@ type VaultwardenConnectRequest struct {
 	SkipTLSVerify  bool   `json:"skipTlsVerify"`
 }
 
-// resolveCredentials resolves username, authType, and secrets from local vault, shared profile, Vaultwarden, or runtime override.
+// resolveCredentials resolves username, authType, and secrets from local vault, shared profile, Bitwarden, or runtime override.
 func (a *App) resolveCredentials(conn *db.Connection, overridePassword string) (string, db.AuthType, db.ConnectionSecret, error) {
 	switch conn.CredentialMode {
 	case db.CredentialModeProfile:
@@ -43,8 +43,8 @@ func (a *App) resolveCredentials(conn *db.Connection, overridePassword string) (
 		if err != nil {
 			return "", "", db.ConnectionSecret{}, fmt.Errorf("профиль учётных данных не найден: %w", err)
 		}
-		if prof.SourceType == "vaultwarden" {
-			user, authType, sec, err := a.resolveFromVaultwarden(prof.VaultwardenItemID, prof.Username)
+		if prof.SourceType == "bitwarden" {
+			user, authType, sec, err := a.resolveFromBitwarden(prof.BitwardenItemID, prof.Username)
 			if err != nil {
 				return "", "", sec, err
 			}
@@ -76,8 +76,8 @@ func (a *App) resolveCredentials(conn *db.Connection, overridePassword string) (
 		}
 		return user, prof.AuthType, sec, nil
 
-	case db.CredentialVaultwarden:
-		return a.resolveFromVaultwarden(conn.VaultwardenItemID, conn.Username)
+	case db.CredentialBitwarden:
+		return a.resolveFromBitwarden(conn.BitwardenItemID, conn.Username)
 
 	default:
 		sec, err := a.resolveSecret(conn, overridePassword)
@@ -85,21 +85,21 @@ func (a *App) resolveCredentials(conn *db.Connection, overridePassword string) (
 	}
 }
 
-func (a *App) resolveFromVaultwarden(itemID, fallbackUser string) (string, db.AuthType, db.ConnectionSecret, error) {
+func (a *App) resolveFromBitwarden(itemID, fallbackUser string) (string, db.AuthType, db.ConnectionSecret, error) {
 	var sec db.ConnectionSecret
 	if itemID == "" {
 		return "", "", sec, errors.New("не выбрана запись Vaultwarden / Bitwarden для подключения")
 	}
-	if !a.vwClient.IsConnected() {
-		if _, err := a.SyncVaultwarden(); err != nil {
+	if !a.bwClient.IsConnected() {
+		if _, err := a.SyncBitwarden(); err != nil {
 			return "", "", sec, fmt.Errorf("Vaultwarden / Bitwarden не синхронизирован: %w", err)
 		}
 	}
-	item, ok := a.vwClient.GetItem(itemID)
+	item, ok := a.bwClient.GetItem(itemID)
 	if !ok {
 		// Try one refresh in case the item was newly added
-		if _, err := a.SyncVaultwarden(); err == nil {
-			item, ok = a.vwClient.GetItem(itemID)
+		if _, err := a.SyncBitwarden(); err == nil {
+			item, ok = a.bwClient.GetItem(itemID)
 		}
 	}
 	if !ok {
@@ -178,24 +178,24 @@ func (a *App) DeleteCredentialProfile(id string) error {
 	return a.store.DeleteCredentialProfile(id)
 }
 
-// --- Vaultwarden API ---
+// --- Bitwarden API ---
 
-func (a *App) GetVaultwardenStatus() vaultwarden.Status {
-	rec, err := a.store.GetVaultwardenConfig()
-	lastSync, lastErr := a.vwClient.LastSync()
+func (a *App) GetBitwardenStatus() bitwarden.Status {
+	rec, err := a.store.GetBitwardenConfig()
+	lastSync, lastErr := a.bwClient.LastSync()
 	if err != nil {
-		return vaultwarden.Status{
+		return bitwarden.Status{
 			Configured: false,
 			Connected:  false,
 		}
 	}
 
-	st := vaultwarden.Status{
+	st := bitwarden.Status{
 		Configured: true,
-		Connected:  a.vwClient.IsConnected(),
+		Connected:  a.bwClient.IsConnected(),
 		ServerURL:  rec.ServerURL,
 		Mode:       rec.Mode,
-		ItemCount:  a.vwClient.ItemCount(),
+		ItemCount:  a.bwClient.ItemCount(),
 		LastSyncAt: lastSync,
 		LastError:  lastErr,
 	}
@@ -204,7 +204,7 @@ func (a *App) GetVaultwardenStatus() vaultwarden.Status {
 	}
 	if a.vault.IsUnlocked() && len(rec.AuthEncrypted) > 0 {
 		if raw, derr := a.vault.Decrypt(rec.AuthEncrypted); derr == nil {
-			var authCfg vaultwarden.AuthConfig
+			var authCfg bitwarden.AuthConfig
 			if json.Unmarshal(raw, &authCfg) == nil {
 				st.Email = authCfg.Email
 				st.SkipTLSVerify = authCfg.SkipTLSVerify
@@ -214,12 +214,12 @@ func (a *App) GetVaultwardenStatus() vaultwarden.Status {
 	return st
 }
 
-func (a *App) ConnectVaultwarden(req VaultwardenConnectRequest) (vaultwarden.Status, error) {
+func (a *App) ConnectBitwarden(req BitwardenConnectRequest) (bitwarden.Status, error) {
 	if !a.vault.IsUnlocked() {
-		return a.GetVaultwardenStatus(), vault.ErrLocked
+		return a.GetBitwardenStatus(), vault.ErrLocked
 	}
 	if strings.TrimSpace(req.ServerURL) == "" {
-		return a.GetVaultwardenStatus(), errors.New("укажите URL сервера Vaultwarden / Bitwarden")
+		return a.GetBitwardenStatus(), errors.New("укажите URL сервера Vaultwarden / Bitwarden")
 	}
 
 	mode := req.Mode
@@ -229,8 +229,8 @@ func (a *App) ConnectVaultwarden(req VaultwardenConnectRequest) (vaultwarden.Sta
 
 	// Preserve stable device ID if already saved
 	deviceID := uuid.NewString()
-	var prevAuth vaultwarden.AuthConfig
-	if rec, err := a.store.GetVaultwardenConfig(); err == nil && len(rec.AuthEncrypted) > 0 {
+	var prevAuth bitwarden.AuthConfig
+	if rec, err := a.store.GetBitwardenConfig(); err == nil && len(rec.AuthEncrypted) > 0 {
 		if raw, derr := a.vault.Decrypt(rec.AuthEncrypted); derr == nil {
 			if json.Unmarshal(raw, &prevAuth) == nil && prevAuth.DeviceID != "" {
 				deviceID = prevAuth.DeviceID
@@ -238,7 +238,7 @@ func (a *App) ConnectVaultwarden(req VaultwardenConnectRequest) (vaultwarden.Sta
 		}
 	}
 
-	authCfg := vaultwarden.AuthConfig{
+	authCfg := bitwarden.AuthConfig{
 		ServerURL:      strings.TrimSpace(req.ServerURL),
 		Mode:           mode,
 		Email:          strings.TrimSpace(req.Email),
@@ -266,10 +266,10 @@ func (a *App) ConnectVaultwarden(req VaultwardenConnectRequest) (vaultwarden.Sta
 		ctx = context.Background()
 	}
 
-	if _, err := a.vwClient.Sync(ctx, authCfg); err != nil {
-		st := a.GetVaultwardenStatus()
+	if _, err := a.bwClient.Sync(ctx, authCfg); err != nil {
+		st := a.GetBitwardenStatus()
 		if a.ctx != nil {
-			runtime.EventsEmit(a.ctx, "vaultwarden:status", st)
+			runtime.EventsEmit(a.ctx, "bitwarden:status", st)
 		}
 		return st, err
 	}
@@ -278,81 +278,81 @@ func (a *App) ConnectVaultwarden(req VaultwardenConnectRequest) (vaultwarden.Sta
 	authCfg.TwoFactorCode = ""
 	rawAuth, err := json.Marshal(authCfg)
 	if err != nil {
-		return a.GetVaultwardenStatus(), err
+		return a.GetBitwardenStatus(), err
 	}
 	encAuth, err := a.vault.Encrypt(rawAuth)
 	if err != nil {
-		return a.GetVaultwardenStatus(), err
+		return a.GetBitwardenStatus(), err
 	}
 
-	lastSync, _ := a.vwClient.LastSync()
-	if err := a.store.SaveVaultwardenConfig(&db.VaultwardenConfigRecord{
+	lastSync, _ := a.bwClient.LastSync()
+	if err := a.store.SaveBitwardenConfig(&db.BitwardenConfigRecord{
 		ServerURL:     authCfg.ServerURL,
 		Mode:          authCfg.Mode,
 		AuthEncrypted: encAuth,
 		LastSyncAt:    lastSync,
 	}); err != nil {
-		return a.GetVaultwardenStatus(), err
+		return a.GetBitwardenStatus(), err
 	}
 
-	st := a.GetVaultwardenStatus()
+	st := a.GetBitwardenStatus()
 	if a.ctx != nil {
-		runtime.EventsEmit(a.ctx, "vaultwarden:status", st)
+		runtime.EventsEmit(a.ctx, "bitwarden:status", st)
 	}
 	return st, nil
 }
 
-func (a *App) SyncVaultwarden() (vaultwarden.Status, error) {
+func (a *App) SyncBitwarden() (bitwarden.Status, error) {
 	if !a.vault.IsUnlocked() {
-		return a.GetVaultwardenStatus(), vault.ErrLocked
+		return a.GetBitwardenStatus(), vault.ErrLocked
 	}
-	rec, err := a.store.GetVaultwardenConfig()
+	rec, err := a.store.GetBitwardenConfig()
 	if err != nil {
-		return a.GetVaultwardenStatus(), errors.New("Vaultwarden / Bitwarden ещё не настроен")
+		return a.GetBitwardenStatus(), errors.New("Vaultwarden / Bitwarden ещё не настроен")
 	}
 	raw, err := a.vault.Decrypt(rec.AuthEncrypted)
 	if err != nil {
-		return a.GetVaultwardenStatus(), fmt.Errorf("не удалось расшифровать настройки Vaultwarden / Bitwarden: %w", err)
+		return a.GetBitwardenStatus(), fmt.Errorf("не удалось расшифровать настройки Vaultwarden / Bitwarden: %w", err)
 	}
-	var authCfg vaultwarden.AuthConfig
+	var authCfg bitwarden.AuthConfig
 	if err := json.Unmarshal(raw, &authCfg); err != nil {
-		return a.GetVaultwardenStatus(), err
+		return a.GetBitwardenStatus(), err
 	}
 
 	ctx := a.ctx
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if _, err := a.vwClient.Sync(ctx, authCfg); err != nil {
-		st := a.GetVaultwardenStatus()
+	if _, err := a.bwClient.Sync(ctx, authCfg); err != nil {
+		st := a.GetBitwardenStatus()
 		if a.ctx != nil {
-			runtime.EventsEmit(a.ctx, "vaultwarden:status", st)
+			runtime.EventsEmit(a.ctx, "bitwarden:status", st)
 		}
 		return st, err
 	}
 
-	lastSync, _ := a.vwClient.LastSync()
+	lastSync, _ := a.bwClient.LastSync()
 	rec.LastSyncAt = lastSync
-	_ = a.store.SaveVaultwardenConfig(rec)
+	_ = a.store.SaveBitwardenConfig(rec)
 
-	st := a.GetVaultwardenStatus()
+	st := a.GetBitwardenStatus()
 	if a.ctx != nil {
-		runtime.EventsEmit(a.ctx, "vaultwarden:status", st)
+		runtime.EventsEmit(a.ctx, "bitwarden:status", st)
 	}
 	return st, nil
 }
 
-func (a *App) DisconnectVaultwarden() error {
-	a.vwClient.Clear()
-	if err := a.store.DeleteVaultwardenConfig(); err != nil {
+func (a *App) DisconnectBitwarden() error {
+	a.bwClient.Clear()
+	if err := a.store.DeleteBitwardenConfig(); err != nil {
 		return err
 	}
 	if a.ctx != nil {
-		runtime.EventsEmit(a.ctx, "vaultwarden:status", a.GetVaultwardenStatus())
+		runtime.EventsEmit(a.ctx, "bitwarden:status", a.GetBitwardenStatus())
 	}
 	return nil
 }
 
-func (a *App) ListVaultwardenItems() []vaultwarden.ItemSummary {
-	return a.vwClient.ListSummaries()
+func (a *App) ListBitwardenItems() []bitwarden.ItemSummary {
+	return a.bwClient.ListSummaries()
 }

@@ -150,7 +150,7 @@ func (s *Store) ListConnections() ([]Connection, error) {
 	rows, err := s.db.Query(`
 		SELECT id, folder_id, name, protocol, host, port, config_json,
 		       credential_mode, credential_profile_id, username, auth_type,
-		       secret_encrypted, vaultwarden_item_id, jump_connection_id,
+		       secret_encrypted, bitwarden_item_id, jump_connection_id,
 		       comment, tags_json, color, is_favorite, last_connected_at,
 		       sort_order, created_at, updated_at
 		FROM connections
@@ -176,7 +176,7 @@ func (s *Store) GetConnection(id string) (*Connection, error) {
 	row := s.db.QueryRow(`
 		SELECT id, folder_id, name, protocol, host, port, config_json,
 		       credential_mode, credential_profile_id, username, auth_type,
-		       secret_encrypted, vaultwarden_item_id, jump_connection_id,
+		       secret_encrypted, bitwarden_item_id, jump_connection_id,
 		       comment, tags_json, color, is_favorite, last_connected_at,
 		       sort_order, created_at, updated_at
 		FROM connections WHERE id = ?
@@ -211,7 +211,7 @@ func (s *Store) SaveConnection(c *Connection) error {
 		INSERT INTO connections (
 			id, folder_id, name, protocol, host, port, config_json,
 			credential_mode, credential_profile_id, username, auth_type,
-			secret_encrypted, vaultwarden_item_id, jump_connection_id,
+			secret_encrypted, bitwarden_item_id, jump_connection_id,
 			comment, tags_json, color, is_favorite, last_connected_at,
 			sort_order, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -227,7 +227,7 @@ func (s *Store) SaveConnection(c *Connection) error {
 			username = excluded.username,
 			auth_type = excluded.auth_type,
 			secret_encrypted = excluded.secret_encrypted,
-			vaultwarden_item_id = excluded.vaultwarden_item_id,
+			bitwarden_item_id = excluded.bitwarden_item_id,
 			jump_connection_id = excluded.jump_connection_id,
 			comment = excluded.comment,
 			tags_json = excluded.tags_json,
@@ -237,7 +237,7 @@ func (s *Store) SaveConnection(c *Connection) error {
 			updated_at = excluded.updated_at
 	`, c.ID, c.FolderID, c.Name, c.Protocol, c.Host, c.Port, c.ConfigJSON,
 		c.CredentialMode, c.CredentialProfileID, c.Username, c.AuthType,
-		c.SecretEncrypted, c.VaultwardenItemID, c.JumpConnectionID,
+		c.SecretEncrypted, c.BitwardenItemID, c.JumpConnectionID,
 		c.Comment, string(tagsBytes), c.Color, fav, c.LastConnectedAt,
 		c.SortOrder, c.CreatedAt, c.UpdatedAt)
 	return err
@@ -276,7 +276,7 @@ func scanConnection(row scanner) (*Connection, error) {
 	err := row.Scan(
 		&c.ID, &c.FolderID, &c.Name, &c.Protocol, &c.Host, &c.Port, &c.ConfigJSON,
 		&c.CredentialMode, &c.CredentialProfileID, &c.Username, &c.AuthType,
-		&c.SecretEncrypted, &c.VaultwardenItemID, &c.JumpConnectionID,
+		&c.SecretEncrypted, &c.BitwardenItemID, &c.JumpConnectionID,
 		&c.Comment, &tagsJSON, &c.Color, &fav, &lastConn,
 		&c.SortOrder, &c.CreatedAt, &c.UpdatedAt,
 	)
@@ -450,7 +450,7 @@ func (s *Store) DeleteTunnel(id string) error {
 func (s *Store) ListCredentialProfiles() ([]CredentialProfile, error) {
 	rows, err := s.db.Query(`
 		SELECT id, name, source_type, username, auth_type, secret_encrypted,
-		       vaultwarden_item_id, comment, created_at, updated_at
+		       bitwarden_item_id, comment, created_at, updated_at
 		FROM credential_profiles
 		ORDER BY name COLLATE NOCASE ASC
 	`)
@@ -464,7 +464,7 @@ func (s *Store) ListCredentialProfiles() ([]CredentialProfile, error) {
 		var p CredentialProfile
 		if err := rows.Scan(
 			&p.ID, &p.Name, &p.SourceType, &p.Username, &p.AuthType,
-			&p.SecretEncrypted, &p.VaultwardenItemID, &p.Comment,
+			&p.SecretEncrypted, &p.BitwardenItemID, &p.Comment,
 			&p.CreatedAt, &p.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -478,13 +478,13 @@ func (s *Store) ListCredentialProfiles() ([]CredentialProfile, error) {
 func (s *Store) GetCredentialProfile(id string) (*CredentialProfile, error) {
 	row := s.db.QueryRow(`
 		SELECT id, name, source_type, username, auth_type, secret_encrypted,
-		       vaultwarden_item_id, comment, created_at, updated_at
+		       bitwarden_item_id, comment, created_at, updated_at
 		FROM credential_profiles WHERE id = ?
 	`, id)
 	var p CredentialProfile
 	err := row.Scan(
 		&p.ID, &p.Name, &p.SourceType, &p.Username, &p.AuthType,
-		&p.SecretEncrypted, &p.VaultwardenItemID, &p.Comment,
+		&p.SecretEncrypted, &p.BitwardenItemID, &p.Comment,
 		&p.CreatedAt, &p.UpdatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -512,7 +512,7 @@ func (s *Store) SaveCredentialProfile(p *CredentialProfile) error {
 	_, err := s.db.Exec(`
 		INSERT INTO credential_profiles (
 			id, name, source_type, username, auth_type, secret_encrypted,
-			vaultwarden_item_id, comment, created_at, updated_at
+			bitwarden_item_id, comment, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
@@ -520,11 +520,11 @@ func (s *Store) SaveCredentialProfile(p *CredentialProfile) error {
 			username = excluded.username,
 			auth_type = excluded.auth_type,
 			secret_encrypted = excluded.secret_encrypted,
-			vaultwarden_item_id = excluded.vaultwarden_item_id,
+			bitwarden_item_id = excluded.bitwarden_item_id,
 			comment = excluded.comment,
 			updated_at = excluded.updated_at
 	`, p.ID, p.Name, p.SourceType, p.Username, p.AuthType, p.SecretEncrypted,
-		p.VaultwardenItemID, p.Comment, p.CreatedAt, p.UpdatedAt)
+		p.BitwardenItemID, p.Comment, p.CreatedAt, p.UpdatedAt)
 	return err
 }
 
@@ -533,14 +533,14 @@ func (s *Store) DeleteCredentialProfile(id string) error {
 	return err
 }
 
-// --- Vaultwarden Config ---
+// --- Bitwarden Config ---
 
-func (s *Store) GetVaultwardenConfig() (*VaultwardenConfigRecord, error) {
+func (s *Store) GetBitwardenConfig() (*BitwardenConfigRecord, error) {
 	row := s.db.QueryRow(`
 		SELECT server_url, mode, auth_encrypted, last_sync_at, updated_at
-		FROM vaultwarden_config WHERE id = 1
+		FROM bitwarden_config WHERE id = 1
 	`)
-	var cfg VaultwardenConfigRecord
+	var cfg BitwardenConfigRecord
 	var lastSync sql.NullTime
 	err := row.Scan(&cfg.ServerURL, &cfg.Mode, &cfg.AuthEncrypted, &lastSync, &cfg.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -557,10 +557,10 @@ func (s *Store) GetVaultwardenConfig() (*VaultwardenConfigRecord, error) {
 	return &cfg, nil
 }
 
-func (s *Store) SaveVaultwardenConfig(cfg *VaultwardenConfigRecord) error {
+func (s *Store) SaveBitwardenConfig(cfg *BitwardenConfigRecord) error {
 	now := time.Now().UTC()
 	_, err := s.db.Exec(`
-		INSERT INTO vaultwarden_config (id, server_url, mode, auth_encrypted, last_sync_at, updated_at)
+		INSERT INTO bitwarden_config (id, server_url, mode, auth_encrypted, last_sync_at, updated_at)
 		VALUES (1, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			server_url = excluded.server_url,
@@ -572,8 +572,8 @@ func (s *Store) SaveVaultwardenConfig(cfg *VaultwardenConfigRecord) error {
 	return err
 }
 
-func (s *Store) DeleteVaultwardenConfig() error {
-	_, err := s.db.Exec(`DELETE FROM vaultwarden_config WHERE id = 1`)
+func (s *Store) DeleteBitwardenConfig() error {
+	_, err := s.db.Exec(`DELETE FROM bitwarden_config WHERE id = 1`)
 	return err
 }
 

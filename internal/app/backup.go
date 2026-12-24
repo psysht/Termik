@@ -21,7 +21,7 @@ type BackupInspectResult struct {
 }
 
 // CreateFullBackupDialog exports a single portable .tmkbackup file containing everything
-// (encrypted DB, master password vault, folders, connections, comments, profiles, tunnels, snippets, Vaultwarden config, and optional embedded SSH key files).
+// (encrypted DB, master password vault, folders, connections, comments, profiles, tunnels, snippets, Bitwarden config, and optional embedded SSH key files).
 func (a *App) CreateFullBackupDialog(embedDiskKeys bool) (*BackupSaveResult, error) {
 	if a.ctx == nil {
 		return nil, errors.New("контекст приложения не готов")
@@ -102,8 +102,8 @@ func (a *App) RestoreFullBackup(filePath string) (*backup.Manifest, error) {
 	if a.sessLog != nil {
 		a.sessLog.CloseAll()
 	}
-	if a.vwClient != nil {
-		a.vwClient.Clear()
+	if a.bwClient != nil {
+		a.bwClient.Clear()
 	}
 	if a.vault != nil {
 		a.vault.Lock()

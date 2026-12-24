@@ -97,6 +97,11 @@ jobs:
           ```
           '@
           $notes = ($template -replace '(?m)^          ', '').Replace('__TAG__', $tag).Replace('__SUMS__', $sums)
+          $changesPath = Join-Path "docs\releases" "$tag.md"
+          if (Test-Path -LiteralPath $changesPath) {
+            $changes = (Get-Content -LiteralPath $changesPath -Raw -Encoding UTF8).Trim()
+            if ($changes) { $notes = $changes + "`n`n" + $notes }
+          }
           [System.IO.File]::WriteAllText((Join-Path $PWD "dist\RELEASE_NOTES.md"), $notes, (New-Object System.Text.UTF8Encoding($false)))
 
       - name: Publish GitHub Release

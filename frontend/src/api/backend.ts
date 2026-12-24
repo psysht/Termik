@@ -24,9 +24,9 @@ import type {
   Tunnel,
   TunnelRuntimeState,
   VaultStatus,
-  VaultwardenConnectRequest,
-  VaultwardenItemSummary,
-  VaultwardenStatus,
+  BitwardenConnectRequest,
+  BitwardenItemSummary,
+  BitwardenStatus,
   VNCSessionInfo,
   WebCredentials,
   WebLaunchResult,
@@ -110,15 +110,15 @@ declare global {
           ConnectVNC(connectionId: string, overridePassword: string): Promise<VNCSessionInfo>;
           CloseVNC(sessionId: string): Promise<void>;
           LaunchRDP(connectionId: string, overridePassword: string): Promise<string>;
-          // Profiles & Vaultwarden
+          // Profiles & Bitwarden
           ListCredentialProfiles(): Promise<CredentialProfile[]>;
           SaveCredentialProfile(req: SaveProfileRequest): Promise<CredentialProfile>;
           DeleteCredentialProfile(id: string): Promise<void>;
-          GetVaultwardenStatus(): Promise<VaultwardenStatus>;
-          ConnectVaultwarden(req: VaultwardenConnectRequest): Promise<VaultwardenStatus>;
-          SyncVaultwarden(): Promise<VaultwardenStatus>;
-          DisconnectVaultwarden(): Promise<void>;
-          ListVaultwardenItems(): Promise<VaultwardenItemSummary[]>;
+          GetBitwardenStatus(): Promise<BitwardenStatus>;
+          ConnectBitwarden(req: BitwardenConnectRequest): Promise<BitwardenStatus>;
+          SyncBitwarden(): Promise<BitwardenStatus>;
+          DisconnectBitwarden(): Promise<void>;
+          ListBitwardenItems(): Promise<BitwardenItemSummary[]>;
           // Snippets, Logging, Import/Export
           ListSnippets(): Promise<Snippet[]>;
           SaveSnippet(sn: Snippet): Promise<Snippet>;
@@ -267,11 +267,11 @@ export const backend = {
   saveCredentialProfile: (req: SaveProfileRequest) => getApp().SaveCredentialProfile(req),
   deleteCredentialProfile: (id: string) => getApp().DeleteCredentialProfile(id),
 
-  getVaultwardenStatus: () => getApp().GetVaultwardenStatus(),
-  connectVaultwarden: (req: VaultwardenConnectRequest) => getApp().ConnectVaultwarden(req),
-  syncVaultwarden: () => getApp().SyncVaultwarden(),
-  disconnectVaultwarden: () => getApp().DisconnectVaultwarden(),
-  listVaultwardenItems: () => getApp().ListVaultwardenItems(),
+  getBitwardenStatus: () => getApp().GetBitwardenStatus(),
+  connectBitwarden: (req: BitwardenConnectRequest) => getApp().ConnectBitwarden(req),
+  syncBitwarden: () => getApp().SyncBitwarden(),
+  disconnectBitwarden: () => getApp().DisconnectBitwarden(),
+  listBitwardenItems: () => getApp().ListBitwardenItems(),
 
   listSnippets: () => getApp().ListSnippets(),
   saveSnippet: (sn: Snippet) => getApp().SaveSnippet(sn),

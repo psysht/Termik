@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS credential_profiles (
 	username TEXT NOT NULL DEFAULT '',
 	auth_type TEXT NOT NULL DEFAULT 'password',
 	secret_encrypted BLOB,
-	vaultwarden_item_id TEXT NOT NULL DEFAULT '',
+	bitwarden_item_id TEXT NOT NULL DEFAULT '',
 	comment TEXT NOT NULL DEFAULT '',
 	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS connections (
 	username TEXT NOT NULL DEFAULT '',
 	auth_type TEXT NOT NULL DEFAULT 'password',
 	secret_encrypted BLOB,
-	vaultwarden_item_id TEXT NOT NULL DEFAULT '',
+	bitwarden_item_id TEXT NOT NULL DEFAULT '',
 	jump_connection_id TEXT NOT NULL DEFAULT '',
 	comment TEXT NOT NULL DEFAULT '',
 	tags_json TEXT NOT NULL DEFAULT '[]',
@@ -177,7 +177,7 @@ CREATE TABLE IF NOT EXISTS snippets (
 	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS vaultwarden_config (
+CREATE TABLE IF NOT EXISTS bitwarden_config (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	server_url TEXT NOT NULL DEFAULT '',
 	mode TEXT NOT NULL DEFAULT 'api',
@@ -192,9 +192,73 @@ CREATE TABLE IF NOT EXISTS app_settings (
 	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 `
-	if _, err := s.db.Exec(schema); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
 		return err
 	}
-	_, err := s.db.Exec(`INSERT OR IGNORE INTO schema_migrations (version) VALUES (1)`)
-	return err
+	defer tx.Rollback()
+
+	// Rename legacy objects before creating the current schema. SQLite performs
+	// these changes transactionally, preserving encrypted data and references.
+	tableExists := func(name string) (bool, error) {
+		var count int
+		err := tx.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&count)
+		return count != 0, err
+	}
+	oldConfig, err := tableExists("vaultwarden_config")
+	if err != nil {
+		return err
+	}
+	newConfig, err := tableExists("bitwarden_config")
+	if err != nil {
+		return err
+	}
+	if oldConfig && newConfig {
+		return fmt.Errorf("найдены обе таблицы менеджера паролей; перенос остановлен без изменения данных")
+	}
+	if oldConfig {
+		if _, err = tx.Exec(`ALTER TABLE vaultwarden_config RENAME TO bitwarden_config`); err != nil {
+			return err
+		}
+	}
+	for _, table := range []string{"connections", "credential_profiles"} {
+		exists, e := tableExists(table)
+		if e != nil {
+			return e
+		}
+		if !exists {
+			continue
+		}
+		var oldColumn, newColumn int
+		if e = tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, table, "vaultwarden_item_id").Scan(&oldColumn); e != nil {
+			return e
+		}
+		if e = tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, table, "bitwarden_item_id").Scan(&newColumn); e != nil {
+			return e
+		}
+		if oldColumn != 0 && newColumn != 0 {
+			return fmt.Errorf("в таблице %s найдены оба поля менеджера паролей; перенос остановлен", table)
+		}
+		if oldColumn != 0 {
+			// Table names come only from the fixed list above.
+			if _, e = tx.Exec(`ALTER TABLE ` + table + ` RENAME COLUMN vaultwarden_item_id TO bitwarden_item_id`); e != nil {
+				return e
+			}
+		} else if newColumn == 0 {
+			return fmt.Errorf("в таблице %s не найдено поле менеджера паролей", table)
+		}
+	}
+	if _, err = tx.Exec(schema); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(`UPDATE connections SET credential_mode = 'bitwarden' WHERE credential_mode = 'vaultwarden'`); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(`UPDATE credential_profiles SET source_type = 'bitwarden' WHERE source_type = 'vaultwarden'`); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(`INSERT OR IGNORE INTO schema_migrations (version) VALUES (1), (2)`); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

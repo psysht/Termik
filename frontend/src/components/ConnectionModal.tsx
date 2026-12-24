@@ -34,12 +34,12 @@ export const ConnectionModal: React.FC = () => {
     connections,
     tunnels,
     profiles,
-    vwStatus,
-    vwItems,
+    bwStatus,
+    bwItems,
     closeConnectionModal,
     setSettingsOpen,
     refreshData,
-    refreshVaultwarden,
+    refreshBitwarden,
     pushToast,
   } = useTermikStore();
 
@@ -51,7 +51,7 @@ export const ConnectionModal: React.FC = () => {
   const [username, setUsername] = useState('root');
   const [credentialMode, setCredentialMode] = useState<CredentialMode>('local');
   const [credentialProfileId, setCredentialProfileId] = useState('');
-  const [vaultwardenItemId, setVaultwardenItemId] = useState('');
+  const [bitwardenItemId, setBitwardenItemId] = useState('');
   const [authType, setAuthType] = useState<AuthType>('password');
   const [password, setPassword] = useState('');
   const [privateKey, setPrivateKey] = useState('');
@@ -120,7 +120,7 @@ export const ConnectionModal: React.FC = () => {
       setUsername(editingConnection.username);
       setCredentialMode(editingConnection.credentialMode || 'local');
       setCredentialProfileId(editingConnection.credentialProfileId || '');
-      setVaultwardenItemId(editingConnection.vaultwardenItemId || '');
+      setBitwardenItemId(editingConnection.bitwardenItemId || '');
       setAuthType(editingConnection.authType || 'password');
       setJumpConnectionId(editingConnection.jumpConnectionId || '');
       setComment(editingConnection.comment || '');
@@ -179,7 +179,7 @@ export const ConnectionModal: React.FC = () => {
       setUsername(pProto === 'rdp' ? 'Administrator' : pProto === 'web' ? '' : 'root');
       setCredentialMode('local');
       setCredentialProfileId('');
-      setVaultwardenItemId('');
+      setBitwardenItemId('');
       setAuthType('password');
       setJumpConnectionId('');
       setComment('');
@@ -296,7 +296,7 @@ export const ConnectionModal: React.FC = () => {
       username: username.trim(),
       authType,
       hasSecret: editingConnection?.hasSecret || false,
-      vaultwardenItemId: credentialMode === 'vaultwarden' ? vaultwardenItemId : '',
+      bitwardenItemId: credentialMode === 'bitwarden' ? bitwardenItemId : '',
       jumpConnectionId,
       comment,
       tags,
@@ -693,7 +693,7 @@ export const ConnectionModal: React.FC = () => {
                   >
                     <option value="local">Локальный сейф Termik</option>
                     <option value="profile">Общий профиль учётных данных</option>
-                    <option value="vaultwarden">Vaultwarden / Bitwarden</option>
+                    <option value="bitwarden">Vaultwarden / Bitwarden</option>
                     <option value="ask">Спрашивать при подключении</option>
                   </select>
                 </div>
@@ -747,20 +747,20 @@ export const ConnectionModal: React.FC = () => {
                 </div>
               )}
 
-              {credentialMode === 'vaultwarden' && (
+              {credentialMode === 'bitwarden' && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-slate-500">
-                      Запись Vaultwarden / Bitwarden ({vwItems.length} доступно)
+                      Запись Vaultwarden / Bitwarden ({bwItems.length} доступно)
                     </label>
                     <div className="flex items-center gap-2">
-                      {vwStatus.configured && (
+                      {bwStatus.configured && (
                         <button
                           type="button"
                           onClick={async () => {
                             try {
-                              await backend.syncVaultwarden();
-                              await refreshVaultwarden();
+                              await backend.syncBitwarden();
+                              await refreshBitwarden();
                               pushToast('Vaultwarden / Bitwarden синхронизирован', 'success');
                             } catch (err) {
                               pushToast(String(err), 'error');
@@ -775,7 +775,7 @@ export const ConnectionModal: React.FC = () => {
                         type="button"
                         onClick={() => {
                           closeConnectionModal();
-                          setSettingsOpen(true, 'vaultwarden');
+                          setSettingsOpen(true, 'bitwarden');
                         }}
                         className="text-blue-400 hover:text-blue-300 font-medium"
                       >
@@ -784,18 +784,18 @@ export const ConnectionModal: React.FC = () => {
                     </div>
                   </div>
 
-                  {!vwStatus.configured ? (
+                  {!bwStatus.configured ? (
                     <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-2.5 text-amber-300">
                       Сначала подключите сервер в Настройках → Vaultwarden / Bitwarden.
                     </div>
                   ) : (
                     <>
                       <VaultItemPicker
-                        items={vwItems}
-                        value={vaultwardenItemId}
+                        items={bwItems}
+                        value={bitwardenItemId}
                         onChange={(id) => {
-                          setVaultwardenItemId(id);
-                          const chosen = vwItems.find((i) => i.id === id);
+                          setBitwardenItemId(id);
+                          const chosen = bwItems.find((i) => i.id === id);
                           if (chosen && chosen.username && (!username || username === 'root')) {
                             setUsername(chosen.username);
                           }

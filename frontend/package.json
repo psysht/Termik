@@ -1,7 +1,7 @@
 {
   "name": "termik-frontend",
   "private": true,
-  "version": "0.7.3-beta",
+  "version": "0.7.4-beta",
   "type": "module",
   "scripts": {
     "dev": "vite",

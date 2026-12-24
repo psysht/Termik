@@ -3,6 +3,15 @@ import { backend } from '../api/backend';
 import { useTermikStore } from '../store/useTermikStore';
 import type { UpdateRelease } from '../types/models';
 
+function releaseChanges(body: string): string {
+  const text = body.trim();
+  if (!text) return 'Описание изменений отсутствует.';
+  const beforeFiles = text.split(/^## Файлы релиза(?:\s|$)/m)[0].trim();
+  if (beforeFiles) return beforeFiles;
+  const generated = text.match(/^## (?:What's Changed|Что изменилось)[\s\S]*/m)?.[0];
+  return generated?.split(/^\*\*Full Changelog\*\*:|^Full Changelog:/m)[0].trim() || 'Описание изменений отсутствует. Подробности доступны на GitHub.';
+}
+
 export const UpdatesPanel: React.FC = () => {
   const { appInfo, settings, updateSettings, pushToast } = useTermikStore();
   const [release, setRelease] = useState<UpdateRelease | null>(null);
@@ -39,7 +48,7 @@ export const UpdatesPanel: React.FC = () => {
     {error && <p className="text-red-500 break-words">{error}</p>}
     {release && <div className="space-y-2">
       <p className="font-medium">{release.newer ? `Доступна версия ${release.tag_name}` : `Обновление не требуется (GitHub: ${release.tag_name})`}</p>
-      <pre className="whitespace-pre-wrap break-words max-h-56 overflow-y-auto rounded-lg bg-slate-100 dark:bg-surface-900 p-3 font-sans">{release.body || 'Описание изменений отсутствует.'}</pre>
+      <pre className="whitespace-pre-wrap break-words max-h-56 overflow-y-auto rounded-lg bg-slate-100 dark:bg-surface-900 p-3 font-sans">{releaseChanges(release.body || '')}</pre>
     </div>}
     {progress !== null && <p>Загрузка и проверка: {progress}%</p>}
     <div className="flex flex-wrap gap-2">

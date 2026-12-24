@@ -1,4 +1,4 @@
-package vaultwarden
+package bitwarden
 
 import (
 	"crypto/aes"
@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	KDFPBKDF2  = 0
+	KDFPBKDF2   = 0
 	KDFArgon2id = 1
 )
 
@@ -31,7 +31,7 @@ type SymmetricKey struct {
 	MacKey []byte // 32 bytes
 }
 
-// DeriveMasterKey implements Bitwarden/Vaultwarden KDF (PBKDF2-SHA256 or Argon2id).
+// DeriveMasterKey implements the Bitwarden/Vaultwarden KDF (PBKDF2-SHA256 or Argon2id).
 func DeriveMasterKey(password, email string, kdfType, iterations, memoryMB, parallelism int) ([]byte, error) {
 	normEmail := strings.ToLower(strings.TrimSpace(email))
 	if kdfType == KDFArgon2id {

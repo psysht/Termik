@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import type { VaultwardenItemSummary } from '../types/models';
+import type { BitwardenItemSummary } from '../types/models';
 
 interface Props {
-  items: VaultwardenItemSummary[];
+  items: BitwardenItemSummary[];
   value: string;
   onChange: (id: string) => void;
 }
@@ -11,8 +11,8 @@ export const VaultItemPicker: React.FC<Props> = ({ items, value, onChange }) => 
   const [query, setQuery] = useState('');
   const [organization, setOrganization] = useState('all');
   const [collection, setCollection] = useState('all');
-  const orgKey = (item: VaultwardenItemSummary) => item.organizationId || 'personal';
-  const orgLabel = (item: VaultwardenItemSummary) => item.organizationId ? (item.organizationName || `Организация ${item.organizationId.slice(0, 8)}`) : 'Личный сейф';
+  const orgKey = (item: BitwardenItemSummary) => item.organizationId || 'personal';
+  const orgLabel = (item: BitwardenItemSummary) => item.organizationId ? (item.organizationName || `Организация ${item.organizationId.slice(0, 8)}`) : 'Личный сейф';
   const organizations = useMemo(() => {
     const groups = new Map<string, string>();
     items.forEach((item) => groups.set(orgKey(item), orgLabel(item)));
@@ -31,7 +31,7 @@ export const VaultItemPicker: React.FC<Props> = ({ items, value, onChange }) => 
       searchable.some((s) => (s || '').toLocaleLowerCase().includes(q));
   });
   const selected = items.find((item) => item.id === value);
-  const groups = new Map<string, { label: string; items: VaultwardenItemSummary[] }>();
+  const groups = new Map<string, { label: string; items: BitwardenItemSummary[] }>();
   filtered.forEach((item) => {
     const key = orgKey(item);
     if (!groups.has(key)) groups.set(key, { label: orgLabel(item), items: [] });

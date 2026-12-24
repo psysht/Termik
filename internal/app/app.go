@@ -15,6 +15,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	gossh "golang.org/x/crypto/ssh"
 
+	"termik/internal/bitwarden"
 	"termik/internal/db"
 	"termik/internal/logging"
 	ftpproto "termik/internal/protocols/ftp"
@@ -27,10 +28,9 @@ import (
 	"termik/internal/tray"
 	"termik/internal/updater"
 	"termik/internal/vault"
-	"termik/internal/vaultwarden"
 )
 
-var AppVersion = "0.7.3-beta"
+var AppVersion = "0.7.4-beta"
 
 type AppInfo struct {
 	Name       string `json:"name"`
@@ -83,7 +83,7 @@ type App struct {
 	tunnelMgr     *tunnelproto.Manager
 	serialMgr     *serialproto.Manager
 	vncMgr        *vncproto.Manager
-	vwClient      *vaultwarden.Client
+	bwClient      *bitwarden.Client
 	sessLog       *logging.SessionLogger
 	sysTray       *tray.Tray
 	forceQuit     atomic.Bool
@@ -111,14 +111,14 @@ func New() (*App, error) {
 		store: store,
 	}
 
-	a.vwClient = vaultwarden.NewClient()
+	a.bwClient = bitwarden.NewClient()
 	a.sessLog = logging.NewSessionLogger(paths.LogsDir)
 
 	a.vault = vault.New(store, func() {
-		a.vwClient.Clear()
+		a.bwClient.Clear()
 		if a.ctx != nil {
 			runtime.EventsEmit(a.ctx, "vault:locked", true)
-			runtime.EventsEmit(a.ctx, "vaultwarden:status", a.GetVaultwardenStatus())
+			runtime.EventsEmit(a.ctx, "bitwarden:status", a.GetBitwardenStatus())
 		}
 	})
 

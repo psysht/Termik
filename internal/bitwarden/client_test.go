@@ -1,4 +1,4 @@
-package vaultwarden
+package bitwarden
 
 import (
 	"context"
@@ -13,11 +13,11 @@ import (
 	"testing"
 )
 
-func TestVaultwardenCryptoAndSyncEndToEnd(t *testing.T) {
+func TestBitwardenCryptoAndSyncEndToEnd(t *testing.T) {
 	email := "admin@example.ru"
 	masterPass := "MyVaultMaster2026!"
 
-	// Prepare keys exactly like a real Vaultwarden server would store them
+	// Prepare keys exactly like a real Bitwarden server would store them
 	masterKey, err := DeriveMasterKey(masterPass, email, KDFArgon2id, 2, 16, 2)
 	if err != nil {
 		t.Fatalf("derive master key: %v", err)
@@ -66,7 +66,7 @@ func TestVaultwardenCryptoAndSyncEndToEnd(t *testing.T) {
 	encOrgItem, _ := EncryptCipherStringType2([]byte("Общий сервер"), orgKey)
 	encCollection, _ := EncryptCipherStringType2([]byte("Продакшн"), orgKey)
 
-	// Start mock Vaultwarden HTTP server
+	// Start mock Bitwarden HTTP server
 	mux := http.NewServeMux()
 	mux.HandleFunc("/identity/accounts/prelogin", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{

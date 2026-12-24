@@ -74,9 +74,9 @@ export const VaultGate: React.FC = () => {
       setVaultStatus(nextStatus);
       await refreshData();
       void backend.autoStartTunnels();
-      const vw = await backend.getVaultwardenStatus();
-      if (vw.configured && !vw.connected) {
-        void backend.syncVaultwarden().catch(() => {});
+      const bw = await backend.getBitwardenStatus();
+      if (bw.configured && !bw.connected) {
+        void backend.syncBitwarden().catch(() => {});
       }
     } catch (err) {
       setError(String(err));
