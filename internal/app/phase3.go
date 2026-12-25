@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	gossh "golang.org/x/crypto/ssh"
 
+	"termik/internal/db"
 	ftpproto "termik/internal/protocols/ftp"
 	rdpproto "termik/internal/protocols/rdp"
 	sftpproto "termik/internal/protocols/sftp"
@@ -165,19 +167,58 @@ func (a *App) CloseVNC(sessionID string) {
 // --- RDP ---
 
 type rdpConnConfig struct {
-	Domain             string `json:"domain"`
-	FullScreen         bool   `json:"fullScreen"`
-	Width              int    `json:"width"`
-	Height             int    `json:"height"`
-	UseAllMonitors     bool   `json:"useAllMonitors"`
-	RedirectClipboard  bool   `json:"redirectClipboard"`
-	RedirectDrives     bool   `json:"redirectDrives"`
-	RedirectSmartCards bool   `json:"redirectSmartCards"`
-	RedirectUSB        bool   `json:"redirectUsb"`
-	IgnoreCertWarning  bool   `json:"ignoreCertWarning"`
-	AudioMode          int    `json:"audioMode"`
-	EnableNLA          bool   `json:"enableNla"`
-	GatewayHost        string `json:"gatewayHost"`
+	Domain             string   `json:"domain"`
+	FullScreen         bool     `json:"fullScreen"`
+	Width              int      `json:"width"`
+	Height             int      `json:"height"`
+	UseAllMonitors     bool     `json:"useAllMonitors"`
+	RedirectClipboard  bool     `json:"redirectClipboard"`
+	RedirectDrives     bool     `json:"redirectDrives"`
+	DriveMode          string   `json:"driveMode"`
+	SelectedDrives     []string `json:"selectedDrives"`
+	RedirectSmartCards bool     `json:"redirectSmartCards"`
+	RedirectUSB        bool     `json:"redirectUsb"`
+	IgnoreCertWarning  bool     `json:"ignoreCertWarning"`
+	AudioMode          int      `json:"audioMode"`
+	EnableNLA          bool     `json:"enableNla"`
+	GatewayHost        string   `json:"gatewayHost"`
+	SigningThumbprint  string   `json:"signingThumbprint"`
+	SigningMode        string   `json:"signingMode"`
+	RedirectPrinters   *bool    `json:"redirectPrinters"`
+}
+
+func resolveRDPSigning(rc rdpConnConfig, loadSettings func() (db.AppSettings, error)) (string, error) {
+	switch rc.SigningMode {
+	case "", "legacy":
+		return rc.SigningThumbprint, nil
+	case "none":
+		return "", nil
+	case "global":
+		settings, err := loadSettings()
+		if err != nil {
+			return "", fmt.Errorf("не удалось прочитать общий сертификат RDP: %w", err)
+		}
+		if strings.TrimSpace(settings.RDPSigningThumbprint) == "" {
+			return "", errors.New("общий сертификат RDP не настроен")
+		}
+		return settings.RDPSigningThumbprint, nil
+	default:
+		return "", errors.New("неизвестный режим подписи RDP")
+	}
+}
+
+func (a *App) CreateRDPSigningCertificate() (string, error) {
+	return rdpproto.CreateSigningCertificate()
+}
+
+func (a *App) ListRDPDrives() ([]string, error) { return rdpproto.ListLocalDrives() }
+
+func (a *App) TrustRDPSigningCertificate(thumbprint string) error {
+	return rdpproto.TrustSigningCertificate(thumbprint)
+}
+
+func (a *App) TrustRDPSigningCertificateForComputer(thumbprint string) error {
+	return rdpproto.TrustSigningCertificateForComputer(thumbprint)
 }
 
 func (a *App) LaunchRDP(connectionID, overridePassword string) (string, error) {
@@ -202,6 +243,10 @@ func (a *App) LaunchRDP(connectionID, overridePassword string) (string, error) {
 	if conn.ConfigJSON != "" {
 		_ = json.Unmarshal([]byte(conn.ConfigJSON), &rc)
 	}
+	signingThumbprint, err := resolveRDPSigning(rc, a.store.GetAppSettings)
+	if err != nil {
+		return "", err
+	}
 
 	var sshClient *gossh.Client
 	var cleanupSSH func()
@@ -224,12 +269,16 @@ func (a *App) LaunchRDP(connectionID, overridePassword string) (string, error) {
 		UseAllMonitors:     rc.UseAllMonitors,
 		RedirectClipboard:  rc.RedirectClipboard,
 		RedirectDrives:     rc.RedirectDrives,
+		DriveMode:          rc.DriveMode,
+		SelectedDrives:     rc.SelectedDrives,
 		RedirectSmartCards: rc.RedirectSmartCards,
 		RedirectUSB:        rc.RedirectUSB,
 		IgnoreCertWarning:  rc.IgnoreCertWarning,
 		AudioMode:          rc.AudioMode,
 		EnableNLA:          rc.EnableNLA,
 		GatewayHost:        rc.GatewayHost,
+		SigningThumbprint:  signingThumbprint,
+		RedirectPrinters:   rc.RedirectPrinters,
 	}, sshClient, cleanupSSH)
 	if err != nil {
 		return "", err

@@ -4,6 +4,7 @@ import { backend } from '../api/backend';
 import { useTermikStore } from '../store/useTermikStore';
 import { VaultItemPicker } from './VaultItemPicker';
 import { RDPSettings } from './RDPSettings';
+import { defaultRDPSigningMode } from './rdpDefaults';
 import {
   AuthType,
   Connection,
@@ -20,8 +21,8 @@ const COLOR_SWATCHES = ['', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6
 
 const DEFAULT_RDP_CONFIG: RDPConfig = {
   domain: '', fullScreen: true, width: 1600, height: 900, useAllMonitors: false,
-  redirectClipboard: true, redirectDrives: false, redirectSmartCards: true, redirectUsb: false,
-  ignoreCertWarning: true, audioMode: 0, enableNla: true, gatewayHost: '',
+  redirectClipboard: true, redirectDrives: false, driveMode: 'none', selectedDrives: [], redirectSmartCards: true, redirectUsb: false,
+  ignoreCertWarning: false, audioMode: 0, enableNla: true, gatewayHost: '', signingThumbprint: '', signingMode: 'none', redirectPrinters: null,
 };
 
 export const ConnectionModal: React.FC = () => {
@@ -109,7 +110,10 @@ export const ConnectionModal: React.FC = () => {
     if (!connectionModalOpen) return;
     setError('');
     setShowPass(false);
-    setRdpCfg({ ...DEFAULT_RDP_CONFIG });
+    setRdpCfg({
+      ...DEFAULT_RDP_CONFIG,
+      signingMode: defaultRDPSigningMode(Boolean(editingConnection), useTermikStore.getState().settings.rdpSigningThumbprint),
+    });
 
     if (editingConnection) {
       setName(editingConnection.name);
@@ -155,16 +159,24 @@ export const ConnectionModal: React.FC = () => {
           useAllMonitors: Boolean(parsed.useAllMonitors),
           redirectClipboard: parsed.redirectClipboard ?? true,
           redirectDrives: Boolean(parsed.redirectDrives),
+          driveMode: parsed.driveMode === 'selected' || parsed.driveMode === 'all' || parsed.driveMode === 'none' ? parsed.driveMode : (parsed.redirectDrives ? 'all' : 'none'),
+          selectedDrives: Array.isArray(parsed.selectedDrives) ? parsed.selectedDrives.filter((v: unknown): v is string => typeof v === 'string') : [],
           redirectSmartCards: parsed.redirectSmartCards ?? true,
           redirectUsb: Boolean(parsed.redirectUsb),
           ignoreCertWarning: parsed.ignoreCertWarning ?? true,
           audioMode: parsed.audioMode ?? 0,
           enableNla: parsed.enableNla ?? true,
           gatewayHost: parsed.gatewayHost || '',
+          signingThumbprint: parsed.signingThumbprint || '',
+          signingMode: parsed.signingMode === 'global' || parsed.signingMode === 'none' ? parsed.signingMode : (parsed.signingThumbprint ? 'legacy' : 'none'),
+          redirectPrinters: typeof parsed.redirectPrinters === 'boolean' ? parsed.redirectPrinters : null,
         });
         setWebTunnelId(parsed.tunnelId || '');
       } catch {
-        // use defaults
+        // Preserve the previous RDP default for existing malformed configurations.
+        if (editingConnection.protocol === 'rdp') {
+          setRdpCfg({ ...DEFAULT_RDP_CONFIG, ignoreCertWarning: true });
+        }
       }
       if (editingConnection.protocol === 'serial') {
         void scanSerialPorts();
@@ -266,6 +278,10 @@ export const ConnectionModal: React.FC = () => {
       setError('Укажите COM-порт (например COM3)');
       return;
     }
+    if (protocol === 'rdp' && rdpCfg.driveMode === 'selected' && rdpCfg.selectedDrives.length === 0) {
+      setError('Выберите хотя бы один диск для RDP или измените режим проброса дисков.');
+      return;
+    }
 
     const tags = tagsText
       .split(',')
@@ -347,7 +363,7 @@ export const ConnectionModal: React.FC = () => {
         </div>
 
         {/* Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} style={{ overflowAnchor: 'none' }} className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
           {/* Protocol selector */}
           <div>
             <label className="block font-medium text-slate-500 dark:text-slate-400 mb-1.5">

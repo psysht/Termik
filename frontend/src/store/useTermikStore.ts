@@ -59,7 +59,7 @@ interface TermikState {
   notesOpen: boolean;
   searchOpen: boolean;
   settingsOpen: boolean;
-  settingsTab: 'general' | 'security' | 'profiles' | 'knownHosts' | 'bitwarden' | 'importExport' | 'updates';
+  settingsTab: 'general' | 'security' | 'profiles' | 'knownHosts' | 'bitwarden' | 'importExport' | 'updates' | 'about' | 'rdp';
   quickConnectOpen: boolean;
 
   connectionModalOpen: boolean;
@@ -108,7 +108,7 @@ interface TermikState {
   setSearchOpen: (v: boolean) => void;
   setSettingsOpen: (
     v: boolean,
-    tab?: 'general' | 'security' | 'profiles' | 'knownHosts' | 'bitwarden' | 'importExport' | 'updates'
+    tab?: 'general' | 'security' | 'profiles' | 'knownHosts' | 'bitwarden' | 'importExport' | 'updates' | 'about' | 'rdp'
   ) => void;
   setQuickConnectOpen: (v: boolean) => void;
   setHostKeyPrompt: (p: HostKeyPrompt | null) => void;
@@ -148,6 +148,7 @@ interface TermikState {
 }
 
 const defaultSettings: AppSettings = {
+  rdpSigningThumbprint: '',
   theme: 'system',
   terminalTheme: 'auto',
   terminalFontFamily: 'JetBrains Mono, Cascadia Code, Consolas, monospace',

@@ -178,17 +178,18 @@ type Snippet struct {
 }
 
 type AppSettings struct {
-	Theme              string `json:"theme"`         // "system" | "dark" | "light"
-	TerminalTheme      string `json:"terminalTheme"` // "auto" | "oneDark" | "dracula" | "nord" | "light"
-	TerminalFontFamily string `json:"terminalFontFamily"`
-	TerminalFontSize   int    `json:"terminalFontSize"`
-	CopyOnSelect       bool   `json:"copyOnSelect"`
-	RightClickPaste    bool   `json:"rightClickPaste"`
-	KeepAliveSec       int    `json:"keepAliveSec"`
-	LockTimeoutMin     int    `json:"lockTimeoutMin"`
-	SidebarWidth       int    `json:"sidebarWidth"`
-	MinimizeToTray     bool   `json:"minimizeToTray"`
-	AutoUpdateCheck    bool   `json:"autoUpdateCheck"`
+	Theme                string `json:"theme"`         // "system" | "dark" | "light"
+	TerminalTheme        string `json:"terminalTheme"` // "auto" | "oneDark" | "dracula" | "nord" | "light"
+	TerminalFontFamily   string `json:"terminalFontFamily"`
+	TerminalFontSize     int    `json:"terminalFontSize"`
+	CopyOnSelect         bool   `json:"copyOnSelect"`
+	RightClickPaste      bool   `json:"rightClickPaste"`
+	KeepAliveSec         int    `json:"keepAliveSec"`
+	LockTimeoutMin       int    `json:"lockTimeoutMin"`
+	SidebarWidth         int    `json:"sidebarWidth"`
+	MinimizeToTray       bool   `json:"minimizeToTray"`
+	AutoUpdateCheck      bool   `json:"autoUpdateCheck"`
+	RDPSigningThumbprint string `json:"rdpSigningThumbprint"`
 }
 
 func DefaultAppSettings() AppSettings {

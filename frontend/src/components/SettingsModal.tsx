@@ -8,6 +8,7 @@ import {
   Download,
   FileUp,
   FolderOpen,
+  Info,
   KeyRound,
   Palette,
   Plus,
@@ -22,9 +23,11 @@ import { backend } from '../api/backend';
 import { useTermikStore } from '../store/useTermikStore';
 import { UpdatesPanel } from './UpdatesPanel';
 import { VaultItemPicker } from './VaultItemPicker';
+import { RDPCertificateSettings } from './RDPCertificateSettings';
+import licenseText from '../../../LICENSE.txt?raw';
 import type { AppSettings, AuthType, BackupFileResult, CredentialProfile } from '../types/models';
 
-type TabKey = 'general' | 'security' | 'profiles' | 'knownHosts' | 'bitwarden' | 'importExport' | 'updates';
+type TabKey = 'general' | 'security' | 'profiles' | 'knownHosts' | 'bitwarden' | 'importExport' | 'updates' | 'about' | 'rdp';
 
 export const SettingsModal: React.FC = () => {
   const {
@@ -292,11 +295,13 @@ export const SettingsModal: React.FC = () => {
             {[
               { id: 'general' as TabKey, label: 'Интерфейс и терминал', icon: Palette },
               { id: 'security' as TabKey, label: 'Безопасность и база', icon: KeyRound },
+              { id: 'rdp' as TabKey, label: 'RDP и сертификат', icon: Server },
               { id: 'profiles' as TabKey, label: 'Учётные профили', icon: Users },
               { id: 'bitwarden' as TabKey, label: 'Vaultwarden / Bitwarden', icon: Cloud },
               { id: 'knownHosts' as TabKey, label: 'Известные хосты', icon: Server },
               { id: 'importExport' as TabKey, label: 'Бэкап и импорт', icon: Archive },
               { id: 'updates' as TabKey, label: 'Обновления', icon: RefreshCw },
+              { id: 'about' as TabKey, label: 'О программе', icon: Info },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -324,6 +329,20 @@ export const SettingsModal: React.FC = () => {
           {/* Content */}
           <div className="flex-1 overflow-y-auto p-5 text-xs space-y-4">
             {tab === 'updates' && <UpdatesPanel />}
+            {tab === 'rdp' && <RDPCertificateSettings />}
+            {tab === 'about' && (
+              <section className="space-y-4 text-slate-700 dark:text-slate-200">
+                <div>
+                  <h3 className="text-base font-semibold">Termik</h3>
+                  <p className="mt-1 text-slate-500">Версия: {appInfo ? `v${appInfo.version}` : 'неизвестна'}</p>
+                  <p className="mt-1">Автор и правообладатель: Киселев Никита Евгеньевич</p>
+                </div>
+                <div>
+                  <h4 className="font-semibold mb-2">Условия использования</h4>
+                  <div className="whitespace-pre-wrap rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-surface-900/80 p-3 leading-relaxed">{licenseText}</div>
+                </div>
+              </section>
+            )}
             {tab === 'general' && (
               <>
                 <div className="grid grid-cols-2 gap-3">

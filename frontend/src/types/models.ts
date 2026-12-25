@@ -15,6 +15,7 @@ export interface AppInfo {
 }
 
 export interface AppSettings {
+  rdpSigningThumbprint: string;
   theme: 'system' | 'dark' | 'light';
   terminalTheme: 'auto' | 'oneDark' | 'dracula' | 'nord' | 'light';
   terminalFontFamily: string;
@@ -174,12 +175,17 @@ export interface RDPConfig {
   useAllMonitors: boolean;
   redirectClipboard: boolean;
   redirectDrives: boolean;
+  driveMode: 'none' | 'all' | 'selected';
+  selectedDrives: string[];
   redirectSmartCards: boolean;
   redirectUsb: boolean;
   ignoreCertWarning: boolean;
   audioMode: number;
   enableNla: boolean;
   gatewayHost: string;
+  signingThumbprint: string;
+  signingMode: 'none' | 'global' | 'legacy';
+  redirectPrinters: boolean | null;
 }
 
 export interface CredentialProfile {

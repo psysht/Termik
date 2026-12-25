@@ -24,23 +24,27 @@ import (
 )
 
 type Config struct {
-	Host              string `json:"host"`
-	Port              int    `json:"port"`
-	Username          string `json:"username"`
-	Domain            string `json:"domain"`
-	Password          string `json:"password"`
-	FullScreen        bool   `json:"fullScreen"`
-	Width             int    `json:"width"`
-	Height            int    `json:"height"`
-	UseAllMonitors    bool   `json:"useAllMonitors"`
-	RedirectClipboard  bool   `json:"redirectClipboard"`
-	RedirectDrives     bool   `json:"redirectDrives"`
-	RedirectSmartCards bool   `json:"redirectSmartCards"`
-	RedirectUSB        bool   `json:"redirectUsb"`
-	IgnoreCertWarning  bool   `json:"ignoreCertWarning"`
-	AudioMode          int    `json:"audioMode"` // 0=local, 1=remote, 2=none
-	EnableNLA          bool   `json:"enableNla"`
-	GatewayHost        string `json:"gatewayHost"`
+	Host               string   `json:"host"`
+	Port               int      `json:"port"`
+	Username           string   `json:"username"`
+	Domain             string   `json:"domain"`
+	Password           string   `json:"password"`
+	FullScreen         bool     `json:"fullScreen"`
+	Width              int      `json:"width"`
+	Height             int      `json:"height"`
+	UseAllMonitors     bool     `json:"useAllMonitors"`
+	RedirectClipboard  bool     `json:"redirectClipboard"`
+	RedirectDrives     bool     `json:"redirectDrives"`
+	DriveMode          string   `json:"driveMode"`
+	SelectedDrives     []string `json:"selectedDrives"`
+	RedirectSmartCards bool     `json:"redirectSmartCards"`
+	RedirectUSB        bool     `json:"redirectUsb"`
+	IgnoreCertWarning  bool     `json:"ignoreCertWarning"`
+	AudioMode          int      `json:"audioMode"` // 0=local, 1=remote, 2=none
+	EnableNLA          bool     `json:"enableNla"`
+	GatewayHost        string   `json:"gatewayHost"`
+	SigningThumbprint  string   `json:"signingThumbprint"`
+	RedirectPrinters   *bool    `json:"redirectPrinters"`
 }
 
 // Launch opens Windows native mstsc.exe with a temporary .rdp file.
@@ -96,6 +100,18 @@ func Launch(cfg Config, sshClient *gossh.Client, cleanupSSH func()) (string, err
 			cleanupSSH()
 		}
 		return "", fmt.Errorf("не удалось создать временный .rdp файл: %w", err)
+	}
+	if cfg.SigningThumbprint != "" {
+		if err := signRDPFile(tmpPath, cfg.SigningThumbprint); err != nil {
+			_ = os.Remove(tmpPath)
+			if ln != nil {
+				_ = ln.Close()
+			}
+			if cleanupSSH != nil {
+				cleanupSSH()
+			}
+			return "", fmt.Errorf("не удалось подписать RDP-файл: %w", err)
+		}
 	}
 
 	cmd := exec.Command("mstsc.exe", tmpPath)
@@ -188,12 +204,19 @@ func buildRDPFile(cfg Config, fullAddress string) (string, error) {
 	} else {
 		b.WriteString("redirectclipboard:i:0\r\n")
 	}
-
-	if cfg.RedirectDrives {
-		b.WriteString("drivestoredirect:s:*\r\n")
-	} else {
-		b.WriteString("drivestoredirect:s:\r\n")
+	if cfg.RedirectPrinters != nil {
+		if *cfg.RedirectPrinters {
+			b.WriteString("redirectprinters:i:1\r\n")
+		} else {
+			b.WriteString("redirectprinters:i:0\r\n")
+		}
 	}
+
+	drives, err := driveRedirection(cfg.DriveMode, cfg.RedirectDrives, cfg.SelectedDrives)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString("drivestoredirect:s:" + drives + "\r\n")
 
 	if cfg.RedirectSmartCards {
 		b.WriteString("redirectsmartcards:i:1\r\n")

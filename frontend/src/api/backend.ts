@@ -110,6 +110,10 @@ declare global {
           ConnectVNC(connectionId: string, overridePassword: string): Promise<VNCSessionInfo>;
           CloseVNC(sessionId: string): Promise<void>;
           LaunchRDP(connectionId: string, overridePassword: string): Promise<string>;
+          CreateRDPSigningCertificate(): Promise<string>;
+          TrustRDPSigningCertificate(thumbprint: string): Promise<void>;
+          TrustRDPSigningCertificateForComputer(thumbprint: string): Promise<void>;
+          ListRDPDrives(): Promise<string[]>;
           // Profiles & Bitwarden
           ListCredentialProfiles(): Promise<CredentialProfile[]>;
           SaveCredentialProfile(req: SaveProfileRequest): Promise<CredentialProfile>;
@@ -168,6 +172,10 @@ function getApp() {
 }
 
 export const backend = {
+  createRDPSigningCertificate: () => getApp().CreateRDPSigningCertificate(),
+  trustRDPSigningCertificate: (thumbprint: string) => getApp().TrustRDPSigningCertificate(thumbprint),
+  trustRDPSigningCertificateForComputer: (thumbprint: string) => getApp().TrustRDPSigningCertificateForComputer(thumbprint),
+  listRDPDrives: () => getApp().ListRDPDrives(),
   getAppInfo: () => getApp().GetAppInfo(),
   getSettings: () => getApp().GetSettings(),
   saveSettings: (s: AppSettings) => getApp().SaveSettings(s),
