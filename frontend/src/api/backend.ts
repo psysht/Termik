@@ -10,6 +10,8 @@ import type {
   CredentialProfile,
   DNSResult,
   DHCPLease,
+  DHCPProbeAdapter,
+  DHCPOffer,
   Folder,
   ImportResult,
   KnownHost,
@@ -153,6 +155,8 @@ declare global {
           SendWOL(macAddr: string, broadcastIp: string, port: number): Promise<void>;
           LookupDNS(query: string): Promise<DNSResult>;
           LocalDHCPLeases(): Promise<DHCPLease[]>;
+          DHCPProbeAdapters(): Promise<DHCPProbeAdapter[]>;
+          DiscoverDHCP(index: number, ip: string): Promise<DHCPOffer[]>;
         };
       };
     };
@@ -319,6 +323,8 @@ export const backend = {
     getApp().SendWOL(macAddr, broadcastIp, port),
   lookupDNS: (query: string) => getApp().LookupDNS(query),
   localDHCPLeases: () => getApp().LocalDHCPLeases(),
+  dhcpProbeAdapters: () => getApp().DHCPProbeAdapters(),
+  discoverDHCP: (index: number, ip: string) => getApp().DiscoverDHCP(index, ip),
 
   onEvent<T>(eventName: string, handler: (payload: T) => void): () => void {
     if (!window.runtime?.EventsOn) {

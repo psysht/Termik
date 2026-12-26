@@ -167,3 +167,15 @@ func (a *App) LocalDHCPLeases() ([]nettools.DHCPLease, error) {
 	}
 	return nettools.LocalDHCPLeases(ctx)
 }
+
+func (a *App) DHCPProbeAdapters() ([]nettools.DHCPProbeAdapter, error) {
+	return nettools.DHCPProbeAdapters()
+}
+
+func (a *App) DiscoverDHCP(index int, ip string) ([]nettools.DHCPOffer, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return nettools.DiscoverDHCP(ctx, index, ip)
+}

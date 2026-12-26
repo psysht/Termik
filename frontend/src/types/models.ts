@@ -337,6 +337,21 @@ export interface DNSResult {
   ptr: string[];
 }
 
+export interface DHCPProbeAdapter {
+  index: number;
+  name: string;
+  ip: string;
+}
+
+export interface DHCPOffer {
+  server: string;
+  source: string;
+  address: string;
+  mask: string;
+  gateway: string;
+  dns: string[];
+}
+
 export interface DHCPLease {
   interface: string;
   server: string;

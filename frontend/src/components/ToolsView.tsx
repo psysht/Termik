@@ -15,6 +15,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { backend } from '../api/backend';
+import { DHCPDiscovery } from './DHCPDiscovery';
 import { useTermikStore } from '../store/useTermikStore';
 import type { DHCPLease, DNSResult, Protocol, ScanHost, ScanProgress } from '../types/models';
 
@@ -807,6 +808,7 @@ export const ToolsView: React.FC = () => {
             <button type="button" disabled={dhcpLoading} onClick={() => void loadDHCPLeases()} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium">{dhcpLoading ? 'Получение данных…' : 'Показать DHCP-серверы адаптеров'}</button>
             {dhcpLeases && (dhcpLeases.length ? <div className="divide-y divide-slate-200 dark:divide-slate-700">{dhcpLeases.map((lease, i) => <div key={`${lease.interface}-${i}`} className="py-3 space-y-1"><p className="font-medium text-slate-900 dark:text-slate-100">{lease.interface}</p><p className="text-slate-500">DHCP-сервер: <span className="font-mono text-slate-800 dark:text-slate-200">{lease.server}</span></p><p className="text-slate-500">Адреса адаптера: <span className="font-mono text-slate-800 dark:text-slate-200">{lease.addresses.join(', ') || '—'}</span></p></div>)}</div> : <p className="text-slate-500">DHCP-серверы для активных адаптеров не указаны.</p>)}
           </div>
+          <DHCPDiscovery />
         </div>
       )}
       {connectionPickerOpen && (
