@@ -1,5 +1,5 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "0.8.0-beta"
+  #define MyAppVersion "0.8.1-beta"
 #endif
 
 #ifndef MyAppOutputDir
@@ -99,35 +99,42 @@ begin
   );
 end;
 
-function NextButtonClick(CurPageID: Integer): Boolean;
+function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   BootstrapperPath: String;
   ResultCode: Integer;
 begin
-  Result := True;
-  if (CurPageID = wpReady) and (not IsWebView2Installed) then
-  begin
-    DownloadPage.Clear;
-    DownloadPage.Add(WebView2BootstrapUrl, 'MicrosoftEdgeWebview2Setup.exe', '');
-    DownloadPage.Show;
+  Result := '';
+  if IsWebView2Installed then
+    Exit;
+
+  DownloadPage.Clear;
+  DownloadPage.Add(WebView2BootstrapUrl, 'MicrosoftEdgeWebview2Setup.exe', '');
+  DownloadPage.Show;
+  try
     try
-      try
-        DownloadPage.Download;
-        BootstrapperPath := ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe');
-        if not Exec(BootstrapperPath, '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-        begin
-          MsgBox('Не удалось автоматически запустить установщик Microsoft Edge WebView2 Runtime. Вы можете установить его вручную с сайта Microsoft.', mbError, MB_OK);
-        end;
-      except
-        if DownloadPage.AbortedByUser then
-          Log('Загрузка WebView2 отменена пользователем.')
-        else
-          SuppressibleMsgBox(AddPeriod(GetExceptionMessage), mbError, MB_OK, IDOK);
-      end;
-    finally
-      DownloadPage.Hide;
+      DownloadPage.Download;
+    except
+      if DownloadPage.AbortedByUser then
+        Result := 'Загрузка Microsoft Edge WebView2 Runtime отменена.'
+      else
+        Result := 'Не удалось загрузить Microsoft Edge WebView2 Runtime. ' + AddPeriod(GetExceptionMessage);
+      Exit;
     end;
+  finally
+    DownloadPage.Hide;
   end;
+
+  BootstrapperPath := ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe');
+  if not Exec(BootstrapperPath, '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := 'Не удалось запустить установщик Microsoft Edge WebView2 Runtime. ' + AddPeriod(SysErrorMessage(ResultCode))
+  else if ResultCode <> 0 then
+    Result := Format('Установка Microsoft Edge WebView2 Runtime завершилась с ошибкой. Код 0x%.8x.', [ResultCode])
+  else if not IsWebView2Installed then
+    Result := 'После установки Microsoft Edge WebView2 Runtime не обнаружен.';
+
+  if Result <> '' then
+    Result := Result + #13#10 + 'Установите Microsoft Edge WebView2 Runtime вручную с сайта Microsoft и повторите установку Termik.';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

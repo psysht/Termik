@@ -22,28 +22,34 @@ jobs:
         shell: pwsh
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
       - name: Resolve release version
         id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $tag = "${{ github.event.inputs.tag }}"
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            $tag = $env:INPUT_TAG
+            if ($tag -cmatch '^\d') {
+              $tag = "v$tag"
+            }
           } else {
-            $tag = "${{ github.ref_name }}"
+            $tag = $env:GITHUB_REF_NAME
           }
-          if (-not $tag.StartsWith("v")) {
-            $tag = "v$tag"
+          if ($tag -cnotmatch '\Av[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z') {
+            throw 'Укажите тег релиза в формате vX.Y.Z или vX.Y.Z-beta.'
           }
-          $version = $tag.TrimStart("v")
+          $version = $tag.Substring(1)
           $isPrerelease = $version.Contains("-")
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "prerelease=$($isPrerelease.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Building release: tag=$tag version=$version prerelease=$isPrerelease"
+
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.meta.outputs.tag }}
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -78,11 +84,15 @@ jobs:
         run: go test -v -count=1 ./internal/...
 
       - name: Build and package installer + portable zip
-        run: .\scripts\package-release.ps1 -Version "${{ steps.meta.outputs.version }}" -RequireInstaller
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: .\scripts\package-release.ps1 -Version $env:RELEASE_VERSION -RequireInstaller
 
       - name: Generate release notes header
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
+          $tag = $env:RELEASE_TAG
           $sums = (Get-Content "dist\SHA256SUMS.txt" -Raw).Trim()
           $template = @'
           ## Файлы релиза (__TAG__)
